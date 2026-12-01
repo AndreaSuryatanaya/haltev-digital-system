@@ -395,5 +395,28 @@
         "tone": "from-teal-400 to-emerald-600"
       }
     ]
-  }
+  },
+  "notifications": [
+    {
+      "id": "notice-review",
+      "title": "Brief menunggu review",
+      "description": "2 brief perlu persetujuan client.",
+      "time": "10 menit lalu",
+      "read": false
+    },
+    {
+      "id": "notice-plan",
+      "title": "Content plan diperbarui",
+      "description": "Kopi Senja menambahkan jadwal konten baru.",
+      "time": "1 jam lalu",
+      "read": false
+    },
+    {
+      "id": "notice-ads",
+      "title": "Ringkasan performa tersedia",
+      "description": "Laporan Meta Ads November sudah siap dilihat.",
+      "time": "Kemarin",
+      "read": true
+    }
+  ]
 }

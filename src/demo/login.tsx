@@ -12,11 +12,9 @@ export function DemoLogin() {
   const [password, setPassword] = useState<string>(DEMO_ADMIN.password);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (localStorage.getItem(DEMO_SESSION_KEY) === "admin") router.replace("/");
-    else setReady(true);
   }, [router]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -48,7 +46,7 @@ export function DemoLogin() {
             <label className="block space-y-2"><span className="text-sm font-medium">Email</span><input autoComplete="username" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 w-full rounded-lg border bg-card px-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/20" /></label>
             <label className="block space-y-2"><span className="text-sm font-medium">Password</span><span className="relative block"><input autoComplete="current-password" type={showPassword ? "text" : "password"} required value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 w-full rounded-lg border bg-card px-3 pr-11 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/20"/><button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}>{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span></label>
             {error && <p role="alert" className="rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger-text">{error}</p>}
-            <button type="submit" disabled={!ready} className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white transition hover:bg-primary-hover disabled:opacity-60">Masuk ke demo <ArrowRight size={16}/></button>
+            <button type="submit" className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white transition hover:bg-primary-hover">Masuk ke demo <ArrowRight size={16}/></button>
           </form>
           <div className="mt-6 rounded-xl border border-dashed bg-surface-2 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Akun admin sementara</p><p className="mt-2 text-sm"><span className="text-muted-foreground">Email:</span> <span className="font-medium">{DEMO_ADMIN.email}</span></p><p className="mt-1 text-sm"><span className="text-muted-foreground">Password:</span> <span className="font-medium">{DEMO_ADMIN.password}</span></p></div>
           <p className="mt-6 text-center text-xs text-muted-foreground">Akun demo hanya tersimpan di browser ini. Tidak ada layanan eksternal yang digunakan.</p>
