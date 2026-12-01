@@ -1094,7 +1094,7 @@ export function DemoDashboard() {
                                                     {clientName(account.clientId)}
                                                 </span>
                                                 <span className="min-w-28 text-right text-xs text-muted-foreground">
-                                                    {account.role ?? "Reviewer"}
+                                                    {account.role ?? "Staf"}
                                                 </span>
                                             </div>
                                         ))}
@@ -1366,14 +1366,14 @@ function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; de
                 </FormField>
             </div>
             <FormField label="Role">
-                <select name="role" defaultValue="Reviewer" className="select">
+                <select name="role" defaultValue="Staf" className="select">
                     {CLIENT_ROLES.map((role) => (
                         <option key={role}>{role}</option>
                     ))}
                 </select>
             </FormField>
             <p className="text-xs text-muted-foreground">
-                Owner dan Reviewer bisa menyetujui dan meminta revisi. Viewer hanya bisa melihat.
+                Owner dan Staf sama-sama bisa menyetujui dan meminta revisi.
             </p>
             <FormField label="Password (minimal 8 karakter)">
                 <input name="password" required minLength={8} defaultValue={password} className="select font-mono" />

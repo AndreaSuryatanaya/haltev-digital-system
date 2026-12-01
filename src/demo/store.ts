@@ -12,9 +12,9 @@ const CHANGE = "haltev-demo-data-change";
 export type DemoPlan = (typeof demoData.plans)[number] & { revisionNote?: string; description?: string };
 export type DemoItem = (typeof demoData.items)[number] & { revisionNote?: string; assets?: Asset[]; description?: string };
 
-export const CLIENT_ROLES = ["Owner", "Reviewer", "Viewer"] as const;
+export const CLIENT_ROLES = ["Owner", "Staf"] as const;
 export type ClientRole = (typeof CLIENT_ROLES)[number];
-// role kosong (akun lama) diperlakukan sebagai Reviewer.
+// role kosong atau role lama (Reviewer, Viewer) diperlakukan sebagai Staf.
 export type DemoAccount = { email: string; password: string; name: string; clientId: string;
     role?: ClientRole;
     contactPerson?: string;
@@ -46,7 +46,15 @@ function read(): DemoState {
     if (raw !== cachedRaw) {
         cachedRaw = raw;
         try {
-            cached = raw ? { ...seed, ...JSON.parse(raw) } : seed;
+            const stored: Partial<DemoState> = raw ? JSON.parse(raw) : {};
+            cached = {
+                ...seed,
+                ...stored,
+                accounts: (stored.accounts ?? seed.accounts).map((account) => ({
+                    ...account,
+                    role: CLIENT_ROLES.find((role) => role === account.role) ?? "Staf",
+                })),
+            };
         } catch {
             cached = seed;
         }

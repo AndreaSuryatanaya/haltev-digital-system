@@ -60,9 +60,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
     const openPlanItems = myItems.filter((item) => item.planId === openPlanId);
     const planTitle = (id: string) => plans.find((plan) => plan.id === id)?.title ?? "—";
 
-    const role = account.role ?? "Reviewer";
-    // Viewer hanya melihat; Owner dan Reviewer boleh menyetujui dan meminta revisi.
-    const canReview = role !== "Viewer";
+    const role = account.role ?? "Staf";
     const clientLabel = clients.find((client) => client.id === account.clientId)?.name ?? "Client";
     const myNotifications = notifications.filter((n) => n.clientId === account.clientId);
     const unread = myNotifications.filter((n) => !n.read).length;
@@ -121,10 +119,10 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                 <button onClick={() => setOpenPlanId(plan.id)} className="text-xs font-medium text-primary hover:underline">
                     Lihat detail <ArrowRight size={13} className="ml-1 inline" />
                 </button>
-                {canReview && plan.status === "Menunggu review" && (
+                {plan.status === "Menunggu review" && (
                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(plan)} />
                 )}
-                {canReview && canRevise(plan.status, "Disetujui") && (
+                {canRevise(plan.status, "Disetujui") && (
                     <RevisionForm onSubmit={(note) => revisePlan(plan, note)} />
                 )}
             </div>
@@ -152,12 +150,12 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             </p>
                         )}
                     </div>
-                    {canReview && item.status === "Menunggu review" ? (
+                    {item.status === "Menunggu review" ? (
                         <ApproveButton label="Setujui brief" onClick={() => approveItem(item)} />
                     ) : (
                         <span className="text-xs text-muted-foreground">{item.status}</span>
                     )}
-                    {canReview && canRevise(item.status, "Brief disetujui") && (
+                    {canRevise(item.status, "Brief disetujui") && (
                         <RevisionForm onSubmit={(note) => reviseItem(item, note)} />
                     )}
                     <RevisionNote note={item.revisionNote} />
@@ -308,10 +306,10 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                         {openPlan.period} · {openPlan.status}
                                     </p>
                                 </div>
-                                {canReview && openPlan.status === "Menunggu review" && (
+                                {openPlan.status === "Menunggu review" && (
                                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(openPlan)} />
                                 )}
-                                {canReview && canRevise(openPlan.status, "Disetujui") && (
+                                {canRevise(openPlan.status, "Disetujui") && (
                                     <RevisionForm
                                         key={openPlan.id}
                                         label="Ajukan revisi content plan"
@@ -350,12 +348,6 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             <h1 className="text-2xl font-semibold tracking-tight">
                                 {section === "Ringkasan" ? `Halo, ${account.name}` : section}
                             </h1>
-                            {!canReview && (
-                                <p className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground shadow-card">
-                                    Akun kamu berperan sebagai Viewer: bisa melihat semua konten, tetapi tidak bisa
-                                    menyetujui atau meminta revisi.
-                                </p>
-                            )}
                             {section === "Ringkasan" && (
                                 <>
                                     <div className="grid gap-4 sm:grid-cols-2">
