@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
 import logo from "@/assets/haltev.png";
+import { AssetGallery } from "@/demo/asset-gallery";
 import { DetailDialog, MetaAdsView, type DetailRecord } from "@/demo/dashboard";
 import demoData from "@/demo/data.json";
 import { ADMIN_SESSION_KEY, CLIENT_ACCOUNT } from "@/demo/session";
@@ -131,6 +132,7 @@ export function ClientPortal() {
                         <RevisionForm onSubmit={(note) => reviseItem(item, note)} />
                     )}
                     <RevisionNote note={item.revisionNote} />
+                    <AssetGallery assets={item.assets} />
                     <details className="w-full">
                         <summary className="cursor-pointer text-xs font-medium text-primary">Detail brief</summary>
                         <DataGrid

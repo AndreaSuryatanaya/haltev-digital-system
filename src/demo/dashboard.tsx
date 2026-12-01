@@ -32,6 +32,7 @@ import { ADS_MAX, ADS_MIN, adsForRange } from "@/demo/ads-range";
 import demoData from "@/demo/data.json";
 import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_SESSION_KEY } from "@/demo/session";
+import type { Asset } from "@/demo/assets";
 import { useDemoStore, type DemoItem } from "@/demo/store";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
@@ -214,10 +215,10 @@ export function DemoDashboard() {
             ],
         });
     const openPlan = plans.find((plan) => plan.id === openPlanId);
-    const addContent = (plan: (typeof demoData.plans)[number], input: Submission) => {
+    const addContent = (plan: (typeof demoData.plans)[number], input: Submission, assets: Asset[]) => {
         const id = `content-${Date.now()}`;
         setContentItems((current) =>
-            [...current, { id, clientId: plan.clientId, planId: plan.id, status: "Menunggu review", ...input }].sort(
+            [...current, { id, clientId: plan.clientId, planId: plan.id, status: "Menunggu review", ...input, assets }].sort(
                 (x, y) => x.date.localeCompare(y.date),
             ),
         );
@@ -261,13 +262,21 @@ export function DemoDashboard() {
             ...current,
         ]);
     };
-    const updateContent = (itemId: string, input: Submission) => {
+    const updateContent = (itemId: string, input: Submission, assets: Asset[]) => {
         const item = contentItems.find((i) => i.id === itemId);
         if (!item) return;
         setContentItems((current) =>
             current
                 .map((i) =>
-                    i.id === itemId ? { ...i, ...input, status: "Menunggu review", revisionNote: undefined } : i,
+                    i.id === itemId
+                        ? {
+                              ...i,
+                              ...input,
+                              assets: [...(i.assets ?? []), ...assets],
+                              status: "Menunggu review",
+                              revisionNote: undefined,
+                          }
+                        : i,
                 )
                 .sort((x, y) => x.date.localeCompare(y.date)),
         );
@@ -282,6 +291,31 @@ export function DemoDashboard() {
             },
             ...current,
         ]);
+    };
+    // Asset berubah berarti konten berubah: brief yang sudah disetujui harus ditinjau ulang.
+    const setItemAssets = (itemId: string, assets: Asset[]) => {
+        const item = contentItems.find((i) => i.id === itemId);
+        if (!item) return;
+        const added = assets.length > (item.assets?.length ?? 0);
+        setContentItems((current) =>
+            current.map((i) =>
+                i.id === itemId
+                    ? { ...i, assets, status: i.status === "Brief disetujui" ? "Menunggu review" : i.status }
+                    : i,
+            ),
+        );
+        if (added)
+            setNotifications((current) => [
+                {
+                    id: `notice-client-asset-${Date.now()}`,
+                    clientId: item.clientId,
+                    title: "Asset baru untuk direview",
+                    description: `${item.title} sudah dilengkapi asset.`,
+                    time: "Baru saja",
+                    read: false,
+                },
+                ...current,
+            ]);
     };
     const logout = () => {
         localStorage.removeItem(ADMIN_SESSION_KEY);
@@ -562,8 +596,9 @@ export function DemoDashboard() {
                             plan={openPlan}
                             clientName={clientName(openPlan.clientId)}
                             items={contentItems.filter((item) => item.planId === openPlan.id)}
-                            onSubmit={(input) => addContent(openPlan, input)}
+                            onSubmit={(input, assets) => addContent(openPlan, input, assets)}
                                 onUpdate={updateContent}
+                                onAssets={setItemAssets}
                                 onSend={() => sendPlan(openPlan)}
                             onClose={() => setOpenPlanId(null)}
                         />

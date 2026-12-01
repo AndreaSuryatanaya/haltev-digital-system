@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { Asset } from "@/demo/assets";
 import demoData from "@/demo/data.json";
 
 // Data demo disimpan di localStorage supaya akun admin dan client melihat data yang sama di browser ini.
@@ -8,7 +9,7 @@ const KEY = "haltev-demo-data-v1";
 const CHANGE = "haltev-demo-data-change";
 
 export type DemoPlan = (typeof demoData.plans)[number] & { revisionNote?: string };
-export type DemoItem = (typeof demoData.items)[number] & { revisionNote?: string };
+export type DemoItem = (typeof demoData.items)[number] & { revisionNote?: string; assets?: Asset[] };
 
 const seed = {
     clients: demoData.clients,

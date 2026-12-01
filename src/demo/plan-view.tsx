@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import { AssetGallery } from "@/demo/asset-gallery";
+import { ASSET_MAX_MB, ASSET_TYPES, deleteAsset, saveAssets, type Asset } from "@/demo/assets";
 import type { DemoItem as Item, DemoPlan as Plan } from "@/demo/store";
 
 export type Submission = Pick<Item, "date" | "time" | "title" | "format" | "pillar" | "channel">;
@@ -20,23 +22,40 @@ export function PlanView({
     items,
     onSubmit,
     onUpdate,
+    onAssets,
     onSend,
     onClose,
 }: {
     plan: Plan;
     clientName: string;
     items: Item[];
-    onSubmit: (input: Submission) => void;
-    onUpdate: (id: string, input: Submission) => void;
+    onSubmit: (input: Submission, assets: Asset[]) => void;
+    onUpdate: (id: string, input: Submission, assets: Asset[]) => void;
+    onAssets: (id: string, assets: Asset[]) => void;
     onSend: () => void;
     onClose: () => void;
 }) {
     const [date, setDate] = useState(plan.periodStart);
     const [added, setAdded] = useState("");
     const [editing, setEditing] = useState<Item | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
     const sorted = [...items].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 
-    function submit(event: React.FormEvent<HTMLFormElement>) {
+    async function store(files: File[]) {
+        setError("");
+        setSaving(true);
+        try {
+            return await saveAssets(files);
+        } catch (cause) {
+            setError(cause instanceof Error ? cause.message : "File gagal disimpan.");
+            return null;
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
@@ -55,13 +74,18 @@ export function PlanView({
             pillar: String(form.get("pillar")).trim(),
             channel: String(form.get("channel")),
         };
+        const assets = await store(
+            form.getAll("assets").filter((file): file is File => file instanceof File && file.size > 0),
+        );
+        if (!assets) return;
+        (formElement.elements.namedItem("assets") as HTMLInputElement).value = "";
         if (editing) {
-            onUpdate(editing.id, input);
+            onUpdate(editing.id, input, assets);
             setAdded(`“${title}” dikirim ulang.`);
             setEditing(null);
             return;
         }
-        onSubmit(input);
+        onSubmit(input, assets);
         setAdded(`“${title}” ditambahkan.`);
         // Tanggal, format, dan platform dipertahankan agar pengisian sebulan lebih cepat.
         titleInput.value = "";
@@ -141,6 +165,26 @@ export function PlanView({
                         <span className="text-sm font-medium">Pilar konten</span>
                         <input name="pillar" required defaultValue={editing?.pillar} placeholder="Contoh: Education" className="select" />
                     </label>
+                    <label className="block space-y-1.5">
+                        <span className="text-sm font-medium">
+                            {editing ? "Tambah asset" : "Upload asset"} (opsional)
+                        </span>
+                        <input
+                            name="assets"
+                            type="file"
+                            multiple
+                            accept={ASSET_TYPES.join(",")}
+                            className="select h-auto py-2"
+                        />
+                        <span className="block text-xs text-muted-foreground">
+                            Gambar atau video, maksimal {ASSET_MAX_MB} MB per file.
+                        </span>
+                    </label>
+                    {error && (
+                        <p role="alert" className="rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger-text">
+                            {error}
+                        </p>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p role="status" className="text-xs text-success-text">
                             {added}
@@ -156,6 +200,7 @@ export function PlanView({
                         )}
                         <button
                             type="submit"
+                            disabled={saving}
                             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover"
                         >
                             {editing ? "Kirim ulang brief" : "Tambah pengajuan"}
@@ -179,6 +224,31 @@ export function PlanView({
                                     <p className="mt-0.5 text-xs text-muted-foreground">
                                         {item.format} · {item.pillar} · {item.channel}
                                     </p>
+                                    <AssetGallery
+                                        assets={item.assets}
+                                        onRemove={(asset) => {
+                                            if (!window.confirm(`Hapus ${asset.name}?`)) return;
+                                            onAssets(item.id, (item.assets ?? []).filter((a) => a.id !== asset.id));
+                                            void deleteAsset(asset.id);
+                                        }}
+                                    />
+                                    <label className="mt-2 inline-block cursor-pointer text-xs font-medium text-primary underline">
+                                        {saving ? "Menyimpan…" : "Upload asset"}
+                                        <input
+                                            type="file"
+                                            multiple
+                                            disabled={saving}
+                                            accept={ASSET_TYPES.join(",")}
+                                            aria-label={`Upload asset untuk ${item.title}`}
+                                            className="sr-only"
+                                            onChange={async (event) => {
+                                                const input = event.target;
+                                                const added = await store([...(input.files ?? [])]);
+                                                input.value = "";
+                                                if (added?.length) onAssets(item.id, [...(item.assets ?? []), ...added]);
+                                            }}
+                                        />
+                                    </label>
                                     {item.revisionNote && (
                                         <div className="mt-2 rounded-xl bg-warning-tint p-3 text-xs text-warning-text">
                                             <p className="whitespace-pre-wrap break-words">
