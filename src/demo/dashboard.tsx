@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import {
     Activity,
     ArrowDown,
@@ -26,6 +27,7 @@ import {
     Users,
     X,
 } from "lucide-react";
+import logo from "@/assets/haltev.png";
 import demoData from "@/demo/data.json";
 import { PlanDialog, type Submission } from "@/demo/plan-dialog";
 import { ADMIN_SESSION_KEY } from "@/demo/session";
@@ -241,9 +243,7 @@ export function DemoDashboard() {
                 )}
                 <div className="relative flex h-full w-[280px] flex-col overflow-y-auto border-r bg-card p-4 md:w-full md:border-0">
                     <div className="flex items-center gap-3 px-1 py-2">
-                        <div className="grid size-9 place-items-center rounded-xl bg-primary text-sm font-bold text-white">
-                            H
-                        </div>
+                        <Image src={logo} alt="" width={40} height={40} className="size-10 shrink-0" loading="eager" />
                         <div>
                             <div className="font-semibold tracking-tight">haltev</div>
                             <div className="text-xs text-muted-foreground">Digital Service</div>
