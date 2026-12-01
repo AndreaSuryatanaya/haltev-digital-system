@@ -6,6 +6,7 @@ import Image from "next/image";
 import {
     Activity,
     ArrowDown,
+    ArrowLeft,
     ArrowRight,
     BarChart3,
     Bell,
@@ -29,7 +30,7 @@ import {
 } from "lucide-react";
 import logo from "@/assets/haltev.png";
 import demoData from "@/demo/data.json";
-import { PlanDialog, type Submission } from "@/demo/plan-dialog";
+import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_SESSION_KEY } from "@/demo/session";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Perlu Review" | "Meta Ads" | "Tim" | "Pengaturan";
@@ -81,6 +82,9 @@ export function DemoDashboard() {
             return () => window.cancelAnimationFrame(frame);
         }
     }, [router]);
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [createDialog, openPlanId]);
     const clientName = (id: string) => clients.find((client) => client.id === id)?.name ?? "Client";
     const items = contentItems.filter(
         (item) =>
@@ -105,6 +109,8 @@ export function DemoDashboard() {
     const go = (name: Section) => {
         setSection(name);
         setMobileNav(false);
+        setCreateDialog(null);
+        setOpenPlanId(null);
     };
     const addClient = (input: { name: string; category: string; contact: string; email: string }) => {
         const id = `client-${Date.now()}`;
@@ -112,6 +118,7 @@ export function DemoDashboard() {
         setClientId(id);
         setSection("Client");
         setCreateDialog(null);
+        setOpenPlanId(null);
         setNotifications((current) => [
             {
                 id: `notice-${id}`,
@@ -146,6 +153,7 @@ export function DemoDashboard() {
         setClientId(input.clientId);
         setSection("Content Plan");
         setCreateDialog(null);
+        setOpenPlanId(null);
         setNotifications((current) => [
             {
                 id: `notice-${id}`,
@@ -287,7 +295,10 @@ export function DemoDashboard() {
                         <span className="label-mono text-muted-foreground">CLIENT AKTIF</span>
                         <button
                             title="Tambah client"
-                            onClick={() => setCreateDialog("client")}
+                            onClick={() => {
+                                setCreateDialog("client");
+                                setMobileNav(false);
+                            }}
                             className="rounded-md p-1 text-muted-foreground hover:bg-surface-2"
                         >
                             <Plus size={15} />
@@ -479,440 +490,9 @@ export function DemoDashboard() {
                 </header>
 
                 <main className="mx-auto max-w-[1440px] space-y-6 p-4 pb-24 md:p-8">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <h1 className="text-2xl font-semibold tracking-tight md:text-[28px]">
-                                {section === "Ringkasan" ? "Selamat pagi, Andrea" : section}
-                            </h1>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {section === "Ringkasan"
-                                    ? "Ini yang sedang terjadi di workspace kamu."
-                                    : section === "Perlu Review"
-                                      ? "Brief yang menunggu persetujuan client."
-                                      : `Kelola ${section.toLowerCase()} di workspace Haltev Studio.`}
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <select
-                                aria-label="Pilih client"
-                                value={clientId}
-                                onChange={(e) => setClientId(e.target.value)}
-                                className="select h-9 w-auto min-w-36"
-                            >
-                                <option value="all">Semua client</option>
-                                {clients.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                            <button
-                                onClick={() => setCreateDialog(section === "Client" ? "client" : "plan")}
-                                className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white hover:bg-primary-hover"
-                            >
-                                <Plus size={16} />
-                                <span className="hidden sm:inline">
-                                    {section === "Client" ? "Tambah client" : "Buat content plan"}
-                                </span>
-                                <span className="sm:hidden">Tambah</span>
-                            </button>
-                        </div>
-                    </div>
-                    {section === "Ringkasan" && (
-                        <>
-                            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                                {[
-                                    {
-                                        label: "Client aktif",
-                                        value: clients.length,
-                                        note: "+1 bulan ini",
-                                        icon: Users,
-                                        color: "text-violet-600 bg-violet-50",
-                                    },
-                                    {
-                                        label: "Konten bulan ini",
-                                        value: "48",
-                                        note: "di 3 content plan",
-                                        icon: FileText,
-                                        color: "text-blue-600 bg-blue-50",
-                                    },
-                                    {
-                                        label: "Menunggu review",
-                                        value: pending.length,
-                                        note: "perlu perhatian",
-                                        icon: ListChecks,
-                                        color: "text-amber-600 bg-amber-50",
-                                    },
-                                    {
-                                        label: "Terjadwal minggu ini",
-                                        value: "9",
-                                        note: "2 sudah tayang",
-                                        icon: CalendarDays,
-                                        color: "text-emerald-600 bg-emerald-50",
-                                    },
-                                ].map(({ label, value, note, icon: Icon, color }) => (
-                                    <div key={label} className="rounded-2xl border bg-card p-5 shadow-card">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-sm text-muted-foreground">{label}</span>
-                                            <span className={`grid size-9 place-items-center rounded-xl ${color}`}>
-                                                <Icon size={18} />
-                                            </span>
-                                        </div>
-                                        <div className="mt-4 flex items-end justify-between">
-                                            <span className="text-3xl font-semibold tracking-tight">{value}</span>
-                                            <span className="mb-1 text-xs text-muted-foreground">{note}</span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </section>
-                            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.8fr)]">
-                                <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
-                                    <div className="flex items-center justify-between border-b px-5 py-4">
-                                        <div>
-                                            <h2 className="font-semibold">Jadwal konten</h2>
-                                            <p className="mt-0.5 text-xs text-muted-foreground">
-                                                Konten terbaru dari semua client
-                                            </p>
-                                        </div>
-                                        <button
-                                            onClick={() => go("Content Plan")}
-                                            className="text-sm font-medium text-primary"
-                                        >
-                                            Lihat semua <ArrowRight size={14} className="inline" />
-                                        </button>
-                                    </div>
-                                    <div className="divide-y">
-                                        {items.slice(0, 6).map((item) => (
-                                            <ItemRow
-                                                key={item.id}
-                                                item={item}
-                                                client={clientName(item.clientId)}
-                                                onApprove={() => setApproved((old) => [...old, item.id])}
-                                                onDetails={() => showItemDetails(item)}
-                                            />
-                                        ))}
-                                    </div>
-                                    <button
-                                        onClick={() => go("Content Plan")}
-                                        className="w-full border-t py-3 text-sm font-medium text-muted-foreground hover:bg-surface-2"
-                                    >
-                                        Buka kalender konten <ArrowDown size={14} className="ml-1 inline" />
-                                    </button>
-                                </section>
-                                <div className="space-y-5">
-                                    <section className="rounded-2xl border bg-card p-5 shadow-card">
-                                        <div className="flex items-center justify-between">
-                                            <div>
-                                                <h2 className="font-semibold">Perlu review</h2>
-                                                <p className="mt-0.5 text-xs text-muted-foreground">
-                                                    Brief menunggu keputusan
-                                                </p>
-                                            </div>
-                                            <span className="grid size-8 place-items-center rounded-full bg-warning-tint text-sm font-semibold text-warning-text">
-                                                {pending.length}
-                                            </span>
-                                        </div>
-                                        <div className="mt-4 space-y-3">
-                                            {pending.slice(0, 3).map((item) => (
-                                                <button
-                                                    key={item.id}
-                                                    onClick={() => go("Perlu Review")}
-                                                    className="flex w-full items-start gap-3 rounded-xl bg-surface-2 p-3 text-left hover:bg-secondary"
-                                                >
-                                                    <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-card text-primary">
-                                                        <FileText size={15} />
-                                                    </span>
-                                                    <span className="min-w-0">
-                                                        <span className="block truncate text-sm font-medium">
-                                                            {item.title}
-                                                        </span>
-                                                        <span className="mt-1 block text-xs text-muted-foreground">
-                                                            {clientName(item.clientId)} · {dateLabel(item.date)}
-                                                        </span>
-                                                    </span>
-                                                </button>
-                                            ))}
-                                        </div>
-                                        <button
-                                            onClick={() => go("Perlu Review")}
-                                            className="mt-4 w-full rounded-lg border py-2 text-sm font-medium hover:bg-surface-2"
-                                        >
-                                            Review semua
-                                        </button>
-                                    </section>
-                                    <section className="rounded-2xl border bg-card p-5 shadow-card">
-                                        <div className="flex items-center justify-between">
-                                            <div>
-                                                <h2 className="font-semibold">Aktivitas terbaru</h2>
-                                                <p className="mt-0.5 text-xs text-muted-foreground">
-                                                    Kabar dari workspace kamu
-                                                </p>
-                                            </div>
-                                            <Activity size={17} className="text-muted-foreground" />
-                                        </div>
-                                        <div className="mt-4 space-y-4">
-                                            {demoData.activity.map((a) => (
-                                                <button
-                                                    key={a.title}
-                                                    onClick={() =>
-                                                        showDetails({
-                                                            title: a.title,
-                                                            subtitle: a.when,
-                                                            rows: [
-                                                                { label: "Aktivitas", value: a.detail },
-                                                                { label: "Pengguna", value: a.initials },
-                                                            ],
-                                                        })
-                                                    }
-                                                    className="flex w-full gap-3 text-left"
-                                                >
-                                                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground">
-                                                        {a.initials}
-                                                    </span>
-                                                    <div className="min-w-0 flex-1">
-                                                        <p className="text-sm font-medium">{a.title}</p>
-                                                        <p className="truncate text-xs text-muted-foreground">
-                                                            {a.detail}
-                                                        </p>
-                                                        <p className="mt-1 text-[11px] text-muted-foreground">
-                                                            {a.when}
-                                                        </p>
-                                                    </div>
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </section>
-                                </div>
-                            </div>
-                            <section>
-                                <div className="mb-3 flex items-center justify-between">
-                                    <div>
-                                        <h2 className="font-semibold">Client kamu</h2>
-                                        <p className="mt-0.5 text-xs text-muted-foreground">
-                                            Ringkasan progres content plan aktif
-                                        </p>
-                                    </div>
-                                    <button onClick={() => go("Client")} className="text-sm font-medium text-primary">
-                                        Semua client <ArrowRight size={14} className="inline" />
-                                    </button>
-                                </div>
-                                <div className="grid gap-4 lg:grid-cols-3">
-                                    {clients
-                                        .filter((c) => clientId === "all" || c.id === clientId)
-                                        .map((client) => (
-                                            <ClientCard
-                                                key={client.id}
-                                                client={client}
-                                                plan={clientPlan(client.id)}
-                                                onClick={() => showClientDetails(client)}
-                                            />
-                                        ))}
-                                </div>
-                            </section>
-                        </>
-                    )}
-                    {section === "Client" && (
-                        <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-                            {clients
-                                .filter(
-                                    (c) =>
-                                        (clientId === "all" || c.id === clientId) &&
-                                        `${c.name} ${c.category} ${c.contact}`
-                                            .toLowerCase()
-                                            .includes(query.toLowerCase()),
-                                )
-                                .map((client) => (
-                                    <ClientCard
-                                        key={client.id}
-                                        client={client}
-                                        plan={clientPlan(client.id)}
-                                        onClick={() => showClientDetails(client)}
-                                    />
-                                ))}
-                        </section>
-                    )}
-                    {section === "Content Plan" && (
-                        <section>
-                            <div className="mb-3">
-                                <h2 className="font-semibold">Daftar content plan</h2>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                    {plans.filter((plan) => clientId === "all" || plan.clientId === clientId).length}{" "}
-                                    plan di workspace Haltev
-                                </p>
-                            </div>
-                            <div className="grid gap-3 lg:grid-cols-2">
-                                {plans
-                                    .filter((plan) => clientId === "all" || plan.clientId === clientId)
-                                    .map((plan) => (
-                                        <article key={plan.id} className="rounded-2xl border bg-card p-5 shadow-card">
-                                            <div className="flex items-start gap-3">
-                                                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
-                                                    <CalendarDays size={18} />
-                                                </span>
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <h3 className="font-semibold">{plan.title}</h3>
-                                                        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                                                            {plan.status}
-                                                        </span>
-                                                    </div>
-                                                    <p className="mt-1 text-xs text-muted-foreground">
-                                                        {clientName(plan.clientId)} <span className="mx-1">·</span>
-                                                        {plan.period}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="mt-5 flex items-center justify-between text-xs">
-                                                <span className="text-muted-foreground">
-                                                    {plan.count} konten direncanakan
-                                                </span>
-                                                <span className="font-medium">{plan.progress}%</span>
-                                            </div>
-                                            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                                                <div
-                                                    className="h-full rounded-full bg-primary"
-                                                    style={{ width: `${plan.progress}%` }}
-                                                />
-                                            </div>
-                                            <button
-                                                onClick={() => setOpenPlanId(plan.id)}
-                                                className="mt-4 text-xs font-medium text-primary hover:underline"
-                                            >
-                                                Lihat detail <ArrowRight size={13} className="ml-1 inline" />
-                                            </button>
-                                        </article>
-                                    ))}
-                            </div>
-                        </section>
-                    )}
-                    {(section === "Content Plan" || section === "Perlu Review") && (
-                        <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
-                            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-                                <div>
-                                    <h2 className="font-semibold">
-                                        {section === "Perlu Review" ? "Brief menunggu review" : "Semua konten"}
-                                    </h2>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {section === "Perlu Review"
-                                            ? `${pending.length} brief perlu persetujuan`
-                                            : `${items.length} konten ditemukan`}
-                                    </p>
-                                </div>
-                                <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground">
-                                    <Filter size={15} /> Filter
-                                </button>
-                            </div>
-                            <div className="divide-y">
-                                {(section === "Perlu Review" ? pending : items).map((item) => (
-                                    <ItemRow
-                                        key={item.id}
-                                        item={item}
-                                        client={clientName(item.clientId)}
-                                        onApprove={() => setApproved((old) => [...old, item.id])}
-                                        onDetails={() => showItemDetails(item)}
-                                    />
-                                ))}
-                            </div>
-                            {(section === "Perlu Review" ? pending : items).length === 0 && (
-                                <div className="p-12 text-center">
-                                    <Check size={24} className="mx-auto text-success" />
-                                    <p className="mt-3 font-medium">Semua beres!</p>
-                                    <p className="mt-1 text-sm text-muted-foreground">
-                                        Tidak ada konten yang menunggu review.
-                                    </p>
-                                </div>
-                            )}
-                        </section>
-                    )}
-                    {section === "Meta Ads" && <MetaAdsView onShowDetails={showDetails} />}
-                    {section === "Pengaturan" && (
-                        <section className="max-w-3xl rounded-2xl border bg-card p-5 shadow-card md:p-7">
-                            <div className="flex items-start gap-4">
-                                <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
-                                    <Sparkles size={20} />
-                                </span>
-                                <div>
-                                    <h2 className="font-semibold">Preferensi workspace</h2>
-                                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                                        Data yang ditambahkan di sesi ini tersedia selama halaman tetap terbuka.
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                                {[
-                                    { k: "Sumber data", v: "Data workspace" },
-                                    { k: "Client", v: `${clients.length} workspace` },
-                                    { k: "Content plan", v: `${plans.length} plan` },
-                                    { k: "Konten terjadwal", v: `${contentItems.length} item konten` },
-                                ].map((x) => (
-                                    <div key={x.k} className="rounded-xl bg-surface-2 p-4">
-                                        <p className="text-xs text-muted-foreground">{x.k}</p>
-                                        <p className="mt-1 font-medium">{x.v}</p>
-                                    </div>
-                                ))}
-                            </div>
-                            <div className="mt-6 flex items-center gap-2 rounded-xl border border-success/20 bg-success-tint p-4 text-sm text-success-text">
-                                <Check size={17} /> Pengaturan workspace
-                            </div>
-                        </section>
-                    )}
-                    {section === "Tim" && (
-                        <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
-                            <div className="border-b px-5 py-4">
-                                <h2 className="font-semibold">Anggota workspace</h2>
-                                <p className="mt-0.5 text-xs text-muted-foreground">
-                                    Orang-orang yang bekerja di Haltev Studio
-                                </p>
-                            </div>
-                            <div className="divide-y">
-                                {demoData.team
-                                    .filter((person) =>
-                                        `${person.name} ${person.email} ${person.client}`
-                                            .toLowerCase()
-                                            .includes(query.toLowerCase()),
-                                    )
-                                    .map((person) => (
-                                        <button
-                                            key={person.email}
-                                            onClick={() =>
-                                                showDetails({
-                                                    title: person.name,
-                                                    subtitle: person.role,
-                                                    rows: [
-                                                        { label: "Email", value: person.email },
-                                                        { label: "Role", value: person.role },
-                                                        { label: "Client", value: person.client },
-                                                    ],
-                                                })
-                                            }
-                                            className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-surface-2"
-                                        >
-                                            <span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
-                                                {person.initials}
-                                            </span>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm font-medium">{person.name}</p>
-                                                <p className="truncate text-xs text-muted-foreground">{person.email}</p>
-                                            </div>
-                                            <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
-                                                {person.client}
-                                            </span>
-                                            <span className="min-w-28 text-right text-xs text-muted-foreground">
-                                                {person.role}
-                                            </span>
-                                        </button>
-                                    ))}
-                            </div>
-                        </section>
-                    )}
-                    <footer className="flex flex-wrap items-center justify-between gap-2 border-t pt-5 text-xs text-muted-foreground">
-                        <span>
-                            Haltev Digital Service <span className="mx-1">·</span> Workspace Haltev Studio
-                        </span>
-                        <span>Content planning & performance</span>
-                    </footer>
-                    {createDialog && (
-                        <CreateDialog
+                    {createDialog ? (
+                        <CreateForm
+                            key={createDialog}
                             mode={createDialog}
                             clients={clients}
                             defaultClientId={clientId === "all" ? (clients[0]?.id ?? "") : clientId}
@@ -920,9 +500,8 @@ export function DemoDashboard() {
                             onCreateClient={addClient}
                             onCreatePlan={addPlan}
                         />
-                    )}
-                    {openPlan && (
-                        <PlanDialog
+                    ) : openPlan ? (
+                        <PlanView
                             key={openPlan.id}
                             plan={openPlan}
                             clientName={clientName(openPlan.clientId)}
@@ -930,7 +509,442 @@ export function DemoDashboard() {
                             onSubmit={(input) => addContent(openPlan, input)}
                             onClose={() => setOpenPlanId(null)}
                         />
+                    ) : (
+                        <>
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div>
+                                <h1 className="text-2xl font-semibold tracking-tight md:text-[28px]">
+                                    {section === "Ringkasan" ? "Selamat pagi, Andrea" : section}
+                                </h1>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    {section === "Ringkasan"
+                                        ? "Ini yang sedang terjadi di workspace kamu."
+                                        : section === "Perlu Review"
+                                          ? "Brief yang menunggu persetujuan client."
+                                          : `Kelola ${section.toLowerCase()} di workspace Haltev Studio.`}
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <select
+                                    aria-label="Pilih client"
+                                    value={clientId}
+                                    onChange={(e) => setClientId(e.target.value)}
+                                    className="select h-9 w-auto min-w-36"
+                                >
+                                    <option value="all">Semua client</option>
+                                    {clients.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button
+                                    onClick={() => setCreateDialog(section === "Client" ? "client" : "plan")}
+                                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white hover:bg-primary-hover"
+                                >
+                                    <Plus size={16} />
+                                    <span className="hidden sm:inline">
+                                        {section === "Client" ? "Tambah client" : "Buat content plan"}
+                                    </span>
+                                    <span className="sm:hidden">Tambah</span>
+                                </button>
+                            </div>
+                        </div>
+                        {section === "Ringkasan" && (
+                            <>
+                                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                                    {[
+                                        {
+                                            label: "Client aktif",
+                                            value: clients.length,
+                                            note: "+1 bulan ini",
+                                            icon: Users,
+                                            color: "text-violet-600 bg-violet-50",
+                                        },
+                                        {
+                                            label: "Konten bulan ini",
+                                            value: "48",
+                                            note: "di 3 content plan",
+                                            icon: FileText,
+                                            color: "text-blue-600 bg-blue-50",
+                                        },
+                                        {
+                                            label: "Menunggu review",
+                                            value: pending.length,
+                                            note: "perlu perhatian",
+                                            icon: ListChecks,
+                                            color: "text-amber-600 bg-amber-50",
+                                        },
+                                        {
+                                            label: "Terjadwal minggu ini",
+                                            value: "9",
+                                            note: "2 sudah tayang",
+                                            icon: CalendarDays,
+                                            color: "text-emerald-600 bg-emerald-50",
+                                        },
+                                    ].map(({ label, value, note, icon: Icon, color }) => (
+                                        <div key={label} className="rounded-2xl border bg-card p-5 shadow-card">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-sm text-muted-foreground">{label}</span>
+                                                <span className={`grid size-9 place-items-center rounded-xl ${color}`}>
+                                                    <Icon size={18} />
+                                                </span>
+                                            </div>
+                                            <div className="mt-4 flex items-end justify-between">
+                                                <span className="text-3xl font-semibold tracking-tight">{value}</span>
+                                                <span className="mb-1 text-xs text-muted-foreground">{note}</span>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </section>
+                                <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.8fr)]">
+                                    <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
+                                        <div className="flex items-center justify-between border-b px-5 py-4">
+                                            <div>
+                                                <h2 className="font-semibold">Jadwal konten</h2>
+                                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                                    Konten terbaru dari semua client
+                                                </p>
+                                            </div>
+                                            <button
+                                                onClick={() => go("Content Plan")}
+                                                className="text-sm font-medium text-primary"
+                                            >
+                                                Lihat semua <ArrowRight size={14} className="inline" />
+                                            </button>
+                                        </div>
+                                        <div className="divide-y">
+                                            {items.slice(0, 6).map((item) => (
+                                                <ItemRow
+                                                    key={item.id}
+                                                    item={item}
+                                                    client={clientName(item.clientId)}
+                                                    onApprove={() => setApproved((old) => [...old, item.id])}
+                                                    onDetails={() => showItemDetails(item)}
+                                                />
+                                            ))}
+                                        </div>
+                                        <button
+                                            onClick={() => go("Content Plan")}
+                                            className="w-full border-t py-3 text-sm font-medium text-muted-foreground hover:bg-surface-2"
+                                        >
+                                            Buka kalender konten <ArrowDown size={14} className="ml-1 inline" />
+                                        </button>
+                                    </section>
+                                    <div className="space-y-5">
+                                        <section className="rounded-2xl border bg-card p-5 shadow-card">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <h2 className="font-semibold">Perlu review</h2>
+                                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                                        Brief menunggu keputusan
+                                                    </p>
+                                                </div>
+                                                <span className="grid size-8 place-items-center rounded-full bg-warning-tint text-sm font-semibold text-warning-text">
+                                                    {pending.length}
+                                                </span>
+                                            </div>
+                                            <div className="mt-4 space-y-3">
+                                                {pending.slice(0, 3).map((item) => (
+                                                    <button
+                                                        key={item.id}
+                                                        onClick={() => go("Perlu Review")}
+                                                        className="flex w-full items-start gap-3 rounded-xl bg-surface-2 p-3 text-left hover:bg-secondary"
+                                                    >
+                                                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-card text-primary">
+                                                            <FileText size={15} />
+                                                        </span>
+                                                        <span className="min-w-0">
+                                                            <span className="block truncate text-sm font-medium">
+                                                                {item.title}
+                                                            </span>
+                                                            <span className="mt-1 block text-xs text-muted-foreground">
+                                                                {clientName(item.clientId)} · {dateLabel(item.date)}
+                                                            </span>
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <button
+                                                onClick={() => go("Perlu Review")}
+                                                className="mt-4 w-full rounded-lg border py-2 text-sm font-medium hover:bg-surface-2"
+                                            >
+                                                Review semua
+                                            </button>
+                                        </section>
+                                        <section className="rounded-2xl border bg-card p-5 shadow-card">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <h2 className="font-semibold">Aktivitas terbaru</h2>
+                                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                                        Kabar dari workspace kamu
+                                                    </p>
+                                                </div>
+                                                <Activity size={17} className="text-muted-foreground" />
+                                            </div>
+                                            <div className="mt-4 space-y-4">
+                                                {demoData.activity.map((a) => (
+                                                    <button
+                                                        key={a.title}
+                                                        onClick={() =>
+                                                            showDetails({
+                                                                title: a.title,
+                                                                subtitle: a.when,
+                                                                rows: [
+                                                                    { label: "Aktivitas", value: a.detail },
+                                                                    { label: "Pengguna", value: a.initials },
+                                                                ],
+                                                            })
+                                                        }
+                                                        className="flex w-full gap-3 text-left"
+                                                    >
+                                                        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground">
+                                                            {a.initials}
+                                                        </span>
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="text-sm font-medium">{a.title}</p>
+                                                            <p className="truncate text-xs text-muted-foreground">
+                                                                {a.detail}
+                                                            </p>
+                                                            <p className="mt-1 text-[11px] text-muted-foreground">
+                                                                {a.when}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </section>
+                                    </div>
+                                </div>
+                                <section>
+                                    <div className="mb-3 flex items-center justify-between">
+                                        <div>
+                                            <h2 className="font-semibold">Client kamu</h2>
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                                Ringkasan progres content plan aktif
+                                            </p>
+                                        </div>
+                                        <button onClick={() => go("Client")} className="text-sm font-medium text-primary">
+                                            Semua client <ArrowRight size={14} className="inline" />
+                                        </button>
+                                    </div>
+                                    <div className="grid gap-4 lg:grid-cols-3">
+                                        {clients
+                                            .filter((c) => clientId === "all" || c.id === clientId)
+                                            .map((client) => (
+                                                <ClientCard
+                                                    key={client.id}
+                                                    client={client}
+                                                    plan={clientPlan(client.id)}
+                                                    onClick={() => showClientDetails(client)}
+                                                />
+                                            ))}
+                                    </div>
+                                </section>
+                            </>
+                        )}
+                        {section === "Client" && (
+                            <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+                                {clients
+                                    .filter(
+                                        (c) =>
+                                            (clientId === "all" || c.id === clientId) &&
+                                            `${c.name} ${c.category} ${c.contact}`
+                                                .toLowerCase()
+                                                .includes(query.toLowerCase()),
+                                    )
+                                    .map((client) => (
+                                        <ClientCard
+                                            key={client.id}
+                                            client={client}
+                                            plan={clientPlan(client.id)}
+                                            onClick={() => showClientDetails(client)}
+                                        />
+                                    ))}
+                            </section>
+                        )}
+                        {section === "Content Plan" && (
+                            <section>
+                                <div className="mb-3">
+                                    <h2 className="font-semibold">Daftar content plan</h2>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        {plans.filter((plan) => clientId === "all" || plan.clientId === clientId).length}{" "}
+                                        plan di workspace Haltev
+                                    </p>
+                                </div>
+                                <div className="grid gap-3 lg:grid-cols-2">
+                                    {plans
+                                        .filter((plan) => clientId === "all" || plan.clientId === clientId)
+                                        .map((plan) => (
+                                            <article key={plan.id} className="rounded-2xl border bg-card p-5 shadow-card">
+                                                <div className="flex items-start gap-3">
+                                                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+                                                        <CalendarDays size={18} />
+                                                    </span>
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <h3 className="font-semibold">{plan.title}</h3>
+                                                            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                                                {plan.status}
+                                                            </span>
+                                                        </div>
+                                                        <p className="mt-1 text-xs text-muted-foreground">
+                                                            {clientName(plan.clientId)} <span className="mx-1">·</span>
+                                                            {plan.period}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="mt-5 flex items-center justify-between text-xs">
+                                                    <span className="text-muted-foreground">
+                                                        {plan.count} konten direncanakan
+                                                    </span>
+                                                    <span className="font-medium">{plan.progress}%</span>
+                                                </div>
+                                                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                                                    <div
+                                                        className="h-full rounded-full bg-primary"
+                                                        style={{ width: `${plan.progress}%` }}
+                                                    />
+                                                </div>
+                                                <button
+                                                    onClick={() => setOpenPlanId(plan.id)}
+                                                    className="mt-4 text-xs font-medium text-primary hover:underline"
+                                                >
+                                                    Lihat detail <ArrowRight size={13} className="ml-1 inline" />
+                                                </button>
+                                            </article>
+                                        ))}
+                                </div>
+                            </section>
+                        )}
+                        {(section === "Content Plan" || section === "Perlu Review") && (
+                            <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+                                    <div>
+                                        <h2 className="font-semibold">
+                                            {section === "Perlu Review" ? "Brief menunggu review" : "Semua konten"}
+                                        </h2>
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            {section === "Perlu Review"
+                                                ? `${pending.length} brief perlu persetujuan`
+                                                : `${items.length} konten ditemukan`}
+                                        </p>
+                                    </div>
+                                    <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground">
+                                        <Filter size={15} /> Filter
+                                    </button>
+                                </div>
+                                <div className="divide-y">
+                                    {(section === "Perlu Review" ? pending : items).map((item) => (
+                                        <ItemRow
+                                            key={item.id}
+                                            item={item}
+                                            client={clientName(item.clientId)}
+                                            onApprove={() => setApproved((old) => [...old, item.id])}
+                                            onDetails={() => showItemDetails(item)}
+                                        />
+                                    ))}
+                                </div>
+                                {(section === "Perlu Review" ? pending : items).length === 0 && (
+                                    <div className="p-12 text-center">
+                                        <Check size={24} className="mx-auto text-success" />
+                                        <p className="mt-3 font-medium">Semua beres!</p>
+                                        <p className="mt-1 text-sm text-muted-foreground">
+                                            Tidak ada konten yang menunggu review.
+                                        </p>
+                                    </div>
+                                )}
+                            </section>
+                        )}
+                        {section === "Meta Ads" && <MetaAdsView onShowDetails={showDetails} />}
+                        {section === "Pengaturan" && (
+                            <section className="max-w-3xl rounded-2xl border bg-card p-5 shadow-card md:p-7">
+                                <div className="flex items-start gap-4">
+                                    <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
+                                        <Sparkles size={20} />
+                                    </span>
+                                    <div>
+                                        <h2 className="font-semibold">Preferensi workspace</h2>
+                                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                                            Data yang ditambahkan di sesi ini tersedia selama halaman tetap terbuka.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                                    {[
+                                        { k: "Sumber data", v: "Data workspace" },
+                                        { k: "Client", v: `${clients.length} workspace` },
+                                        { k: "Content plan", v: `${plans.length} plan` },
+                                        { k: "Konten terjadwal", v: `${contentItems.length} item konten` },
+                                    ].map((x) => (
+                                        <div key={x.k} className="rounded-xl bg-surface-2 p-4">
+                                            <p className="text-xs text-muted-foreground">{x.k}</p>
+                                            <p className="mt-1 font-medium">{x.v}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="mt-6 flex items-center gap-2 rounded-xl border border-success/20 bg-success-tint p-4 text-sm text-success-text">
+                                    <Check size={17} /> Pengaturan workspace
+                                </div>
+                            </section>
+                        )}
+                        {section === "Tim" && (
+                            <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
+                                <div className="border-b px-5 py-4">
+                                    <h2 className="font-semibold">Anggota workspace</h2>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Orang-orang yang bekerja di Haltev Studio
+                                    </p>
+                                </div>
+                                <div className="divide-y">
+                                    {demoData.team
+                                        .filter((person) =>
+                                            `${person.name} ${person.email} ${person.client}`
+                                                .toLowerCase()
+                                                .includes(query.toLowerCase()),
+                                        )
+                                        .map((person) => (
+                                            <button
+                                                key={person.email}
+                                                onClick={() =>
+                                                    showDetails({
+                                                        title: person.name,
+                                                        subtitle: person.role,
+                                                        rows: [
+                                                            { label: "Email", value: person.email },
+                                                            { label: "Role", value: person.role },
+                                                            { label: "Client", value: person.client },
+                                                        ],
+                                                    })
+                                                }
+                                                className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-surface-2"
+                                            >
+                                                <span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
+                                                    {person.initials}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-medium">{person.name}</p>
+                                                    <p className="truncate text-xs text-muted-foreground">{person.email}</p>
+                                                </div>
+                                                <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
+                                                    {person.client}
+                                                </span>
+                                                <span className="min-w-28 text-right text-xs text-muted-foreground">
+                                                    {person.role}
+                                                </span>
+                                            </button>
+                                        ))}
+                                </div>
+                            </section>
+                        )}
+                        </>
                     )}
+                    <footer className="flex flex-wrap items-center justify-between gap-2 border-t pt-5 text-xs text-muted-foreground">
+                        <span>
+                            Haltev Digital Service <span className="mx-1">·</span> Workspace Haltev Studio
+                        </span>
+                        <span>Content planning & performance</span>
+                    </footer>
                     {detailRecord && <DetailDialog record={detailRecord} onClose={() => setDetailRecord(null)} />}
                 </main>
             </div>
@@ -938,7 +952,7 @@ export function DemoDashboard() {
     );
 }
 
-function CreateDialog({
+function CreateForm({
     mode,
     clients,
     defaultClientId,
@@ -982,37 +996,19 @@ function CreateDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-[70] grid place-items-center p-4">
+        <div className="max-w-2xl">
             <button
-                aria-label="Tutup dialog"
+                type="button"
                 onClick={onClose}
-                className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]"
-            />
-            <section
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="create-dialog-title"
-                className="relative max-h-[90svh] w-full max-w-lg overflow-y-auto rounded-2xl border bg-card p-5 shadow-overlay sm:p-6"
+                className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
             >
-                <div className="flex items-start justify-between gap-4">
-                    <div>
-                        <h2 id="create-dialog-title" className="text-lg font-semibold">
-                            {title}
-                        </h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            {mode === "client"
-                                ? "Tambahkan client ke workspace."
-                                : "Susun rencana konten baru untuk client."}
-                        </p>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        aria-label="Tutup"
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-surface-2"
-                    >
-                        <X size={17} />
-                    </button>
-                </div>
+                <ArrowLeft size={15} /> Kembali
+            </button>
+            <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
+                <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    {mode === "client" ? "Tambahkan client ke workspace." : "Susun rencana konten baru untuk client."}
+                </p>
                 <form onSubmit={submit} className="mt-6 space-y-4">
                     {mode === "client" ? (
                         <>

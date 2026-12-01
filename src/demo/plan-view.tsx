@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import demoData from "@/demo/data.json";
 
 type Plan = (typeof demoData.plans)[number];
@@ -16,7 +16,7 @@ const dayLabel = (date: string) =>
         new Date(`${date}T12:00:00`),
     );
 
-export function PlanDialog({
+export function PlanView({
     plan,
     clientName,
     items,
@@ -59,35 +59,19 @@ export function PlanDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-[70] grid place-items-center p-4">
+        <div className="max-w-3xl">
             <button
-                aria-label="Tutup detail plan"
+                type="button"
                 onClick={onClose}
-                className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]"
-            />
-            <section
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="plan-dialog-title"
-                className="relative max-h-[90svh] w-full max-w-2xl overflow-y-auto rounded-2xl border bg-card p-5 shadow-overlay sm:p-6"
+                className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
             >
-                <div className="flex items-start justify-between gap-4">
-                    <div>
-                        <h2 id="plan-dialog-title" className="text-lg font-semibold">
-                            {plan.title}
-                        </h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            {clientName} · {plan.period} · {plan.status}
-                        </p>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        aria-label="Tutup"
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-surface-2"
-                    >
-                        <X size={17} />
-                    </button>
-                </div>
+                <ArrowLeft size={15} /> Kembali
+            </button>
+            <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
+                <h1 className="text-xl font-semibold tracking-tight">{plan.title}</h1>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    {clientName} · {plan.period} · {plan.status}
+                </p>
 
                 <form onSubmit={submit} className="mt-5 space-y-4 rounded-xl bg-surface-2 p-4">
                     <h3 className="text-sm font-semibold">Ajukan konten</h3>
