@@ -27,6 +27,7 @@ import {
     X,
 } from "lucide-react";
 import demoData from "@/demo/data.json";
+import { PlanDialog, type Submission } from "@/demo/plan-dialog";
 import { ADMIN_SESSION_KEY } from "@/demo/session";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Perlu Review" | "Meta Ads" | "Tim" | "Pengaturan";
@@ -60,6 +61,8 @@ export function DemoDashboard() {
     const [section, setSection] = useState<Section>("Ringkasan");
     const [clients, setClients] = useState([...demoData.clients]);
     const [plans, setPlans] = useState([...demoData.plans]);
+    const [contentItems, setContentItems] = useState([...demoData.items]);
+    const [openPlanId, setOpenPlanId] = useState<string | null>(null);
     const [notifications, setNotifications] = useState([...demoData.notifications]);
     const [clientId, setClientId] = useState<string>("all");
     const [query, setQuery] = useState("");
@@ -77,7 +80,7 @@ export function DemoDashboard() {
         }
     }, [router]);
     const clientName = (id: string) => clients.find((client) => client.id === id)?.name ?? "Client";
-    const items = demoData.items.filter(
+    const items = contentItems.filter(
         (item) =>
             (clientId === "all" || item.clientId === clientId) &&
             `${item.title} ${clientName(item.clientId)} ${item.pillar}`.toLowerCase().includes(query.toLowerCase()),
@@ -88,6 +91,8 @@ export function DemoDashboard() {
             id: `empty-${id}`,
             clientId: id,
             title: "Belum ada content plan",
+            periodStart: "",
+            periodEnd: "",
             period: "Buat plan pertama",
             status: "Belum ada",
             count: 0,
@@ -129,6 +134,8 @@ export function DemoDashboard() {
             clientId: input.clientId,
             title: input.title,
             period: `${formatPlanDate(input.periodStart)} – ${formatPlanDate(input.periodEnd)}`,
+            periodStart: input.periodStart,
+            periodEnd: input.periodEnd,
             status: "Draft",
             count: input.count,
             progress: 0,
@@ -178,7 +185,7 @@ export function DemoDashboard() {
             title: item.title,
             subtitle: clientName(item.clientId),
             rows: [
-                { label: "Tanggal tayang", value: `${dateLabel(item.date)} 2026` },
+                { label: "Tanggal tayang", value: formatPlanDate(item.date) },
                 { label: "Waktu", value: item.time },
                 { label: "Format", value: item.format },
                 { label: "Pilar konten", value: item.pillar },
@@ -186,18 +193,25 @@ export function DemoDashboard() {
                 { label: "Status", value: item.status },
             ],
         });
-    const showPlanDetails = (plan: (typeof demoData.plans)[number]) =>
-        showDetails({
-            title: plan.title,
-            subtitle: clientName(plan.clientId),
-            rows: [
-                { label: "Periode", value: plan.period },
-                { label: "Status", value: plan.status },
-                { label: "Target konten", value: String(plan.count) },
-                { label: "Progres", value: `${plan.progress}%` },
-                { label: "Client", value: clientName(plan.clientId) },
-            ],
-        });
+    const openPlan = plans.find((plan) => plan.id === openPlanId);
+    const addContent = (plan: (typeof demoData.plans)[number], input: Submission) => {
+        const id = `content-${Date.now()}`;
+        setContentItems((current) =>
+            [...current, { id, clientId: plan.clientId, planId: plan.id, status: "Menunggu review", ...input }].sort(
+                (x, y) => x.date.localeCompare(y.date),
+            ),
+        );
+        setNotifications((current) => [
+            {
+                id: `notice-${id}`,
+                title: "Konten berhasil diajukan",
+                description: `${input.title} menunggu review.`,
+                time: "Baru saja",
+                read: false,
+            },
+            ...current,
+        ]);
+    };
     const logout = () => {
         localStorage.removeItem(ADMIN_SESSION_KEY);
         router.replace("/login");
@@ -292,7 +306,7 @@ export function DemoDashboard() {
                                 <span className={`size-2.5 rounded-full bg-gradient-to-br ${client.accent}`} />
                                 <span className="flex-1 truncate">{client.name}</span>
                                 <span className="text-xs text-muted-foreground">
-                                    {demoData.items.filter((i) => i.clientId === client.id).length}
+                                    {contentItems.filter((i) => i.clientId === client.id).length}
                                 </span>
                             </button>
                         ))}
@@ -761,7 +775,7 @@ export function DemoDashboard() {
                                                 />
                                             </div>
                                             <button
-                                                onClick={() => showPlanDetails(plan)}
+                                                onClick={() => setOpenPlanId(plan.id)}
                                                 className="mt-4 text-xs font-medium text-primary hover:underline"
                                             >
                                                 Lihat detail <ArrowRight size={13} className="ml-1 inline" />
@@ -829,7 +843,7 @@ export function DemoDashboard() {
                                     { k: "Sumber data", v: "Data workspace" },
                                     { k: "Client", v: `${clients.length} workspace` },
                                     { k: "Content plan", v: `${plans.length} plan` },
-                                    { k: "Konten terjadwal", v: `${demoData.items.length} item konten` },
+                                    { k: "Konten terjadwal", v: `${contentItems.length} item konten` },
                                 ].map((x) => (
                                     <div key={x.k} className="rounded-xl bg-surface-2 p-4">
                                         <p className="text-xs text-muted-foreground">{x.k}</p>
@@ -905,6 +919,16 @@ export function DemoDashboard() {
                             onClose={() => setCreateDialog(null)}
                             onCreateClient={addClient}
                             onCreatePlan={addPlan}
+                        />
+                    )}
+                    {openPlan && (
+                        <PlanDialog
+                            key={openPlan.id}
+                            plan={openPlan}
+                            clientName={clientName(openPlan.clientId)}
+                            items={contentItems.filter((item) => item.planId === openPlan.id)}
+                            onSubmit={(input) => addContent(openPlan, input)}
+                            onClose={() => setOpenPlanId(null)}
                         />
                     )}
                     {detailRecord && <DetailDialog record={detailRecord} onClose={() => setDetailRecord(null)} />}

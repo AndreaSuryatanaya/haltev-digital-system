@@ -39,6 +39,8 @@
       "clientId": "bestkids",
       "title": "Content Plan November–Desember",
       "period": "23 Nov – 21 Des 2026",
+      "periodStart": "2026-11-23",
+      "periodEnd": "2026-12-21",
       "status": "Berjalan",
       "count": 20,
       "progress": 65
@@ -48,6 +50,8 @@
       "clientId": "kopi-senja",
       "title": "Holiday Season: Cerita di Setiap Cangkir",
       "period": "1 – 31 Des 2026",
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31",
       "status": "Menunggu review",
       "count": 16,
       "progress": 28
@@ -57,6 +61,8 @@
       "clientId": "ruang-tumbuh",
       "title": "Jeda Sejenak, Tumbuh Kembali",
       "period": "1 – 31 Des 2026",
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31",
       "status": "Draft",
       "count": 12,
       "progress": 12
@@ -66,6 +72,8 @@
       "clientId": "bestkids",
       "title": "Little Learners, Big Milestones",
       "period": "1 – 31 Jan 2027",
+      "periodStart": "2027-01-01",
+      "periodEnd": "2027-01-31",
       "status": "Draft",
       "count": 16,
       "progress": 8
@@ -75,6 +83,7 @@
     {
       "id": "c1",
       "clientId": "bestkids",
+      "planId": "plan-bestkids",
       "date": "2026-12-02",
       "time": "18.30",
       "title": "5 Cara Seru Belajar Phonics di Rumah",
@@ -86,6 +95,7 @@
     {
       "id": "c2",
       "clientId": "kopi-senja",
+      "planId": "plan-kopi",
       "date": "2026-12-03",
       "time": "19.00",
       "title": "Ritual Sore: Kopi, Hujan, dan Kamu",
@@ -97,6 +107,7 @@
     {
       "id": "c3",
       "clientId": "ruang-tumbuh",
+      "planId": "plan-ruang",
       "date": "2026-12-04",
       "time": "12.00",
       "title": "Checklist istirahat tanpa rasa bersalah",
@@ -108,6 +119,7 @@
     {
       "id": "c4",
       "clientId": "bestkids",
+      "planId": "plan-bestkids",
       "date": "2026-12-05",
       "time": "18.30",
       "title": "Behind the scenes: kelas membaca",
@@ -119,6 +131,7 @@
     {
       "id": "c5",
       "clientId": "kopi-senja",
+      "planId": "plan-kopi",
       "date": "2026-12-06",
       "time": "10.00",
       "title": "Kenalan dengan biji Gayo",
@@ -130,6 +143,7 @@
     {
       "id": "c6",
       "clientId": "ruang-tumbuh",
+      "planId": "plan-ruang",
       "date": "2026-12-08",
       "time": "19.30",
       "title": "Latihan napas 60 detik",
@@ -141,6 +155,7 @@
     {
       "id": "c7",
       "clientId": "bestkids",
+      "planId": "plan-bestkids",
       "date": "2026-12-09",
       "time": "18.30",
       "title": "Same 4 Letters, 5 Different Sounds",
@@ -152,6 +167,7 @@
     {
       "id": "c8",
       "clientId": "kopi-senja",
+      "planId": "plan-kopi",
       "date": "2026-12-11",
       "time": "18.00",
       "title": "Menu seasonal: cinnamon cloud latte",
@@ -163,6 +179,7 @@
     {
       "id": "c9",
       "clientId": "ruang-tumbuh",
+      "planId": "plan-ruang",
       "date": "2026-12-13",
       "time": "10.00",
       "title": "Mitos dan fakta tentang journaling",
@@ -174,6 +191,7 @@
     {
       "id": "c10",
       "clientId": "bestkids",
+      "planId": "plan-bestkids",
       "date": "2026-12-15",
       "time": "18.30",
       "title": "Cerita orang tua: langkah kecil, bangga besar",
@@ -185,6 +203,7 @@
     {
       "id": "c11",
       "clientId": "kopi-senja",
+      "planId": "plan-kopi",
       "date": "2026-12-18",
       "time": "19.00",
       "title": "Hadiah kecil untuk teman ngopi",
@@ -196,6 +215,7 @@
     {
       "id": "c12",
       "clientId": "ruang-tumbuh",
+      "planId": "plan-ruang",
       "date": "2026-12-20",
       "time": "19.30",
       "title": "Tahun baru, niat yang lebih lembut",
