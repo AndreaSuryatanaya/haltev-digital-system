@@ -1,0 +1,265 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
+import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
+import logo from "@/assets/haltev.png";
+import { DetailDialog, MetaAdsView, type DetailRecord } from "@/demo/dashboard";
+import demoData from "@/demo/data.json";
+import { ADMIN_SESSION_KEY, CLIENT_ACCOUNT } from "@/demo/session";
+import { useDemoStore } from "@/demo/store";
+
+type Section = "Ringkasan" | "Content Plan" | "Perlu Review" | "Meta Ads";
+type Plan = (typeof demoData.plans)[number];
+type Item = (typeof demoData.items)[number];
+
+const NAV: { name: Section; icon: typeof LayoutDashboard }[] = [
+    { name: "Ringkasan", icon: LayoutDashboard },
+    { name: "Content Plan", icon: CalendarDays },
+    { name: "Perlu Review", icon: ListChecks },
+    { name: "Meta Ads", icon: BarChart3 },
+];
+
+const dayLabel = (date: string) =>
+    new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short" }).format(
+        new Date(`${date}T12:00:00`),
+    );
+
+export function ClientPortal() {
+    const router = useRouter();
+    const { plans, items, setPlans, setContentItems, setNotifications } = useDemoStore();
+    const [section, setSection] = useState<Section>("Ringkasan");
+    const [openPlanId, setOpenPlanId] = useState<string | null>(null);
+    const [detail, setDetail] = useState<DetailRecord | null>(null);
+
+    // Client hanya melihat miliknya sendiri; plan Draft belum dikirim oleh admin.
+    const myPlans = plans.filter((plan) => plan.clientId === CLIENT_ACCOUNT.clientId && plan.status !== "Draft");
+    const myItems = items.filter((item) => item.clientId === CLIENT_ACCOUNT.clientId && item.status !== "Draft");
+    const pendingPlans = myPlans.filter((plan) => plan.status === "Menunggu review");
+    const pendingItems = myItems.filter((item) => item.status === "Menunggu review");
+    const pendingCount = pendingPlans.length + pendingItems.length;
+    const openPlan = myPlans.find((plan) => plan.id === openPlanId);
+
+    const go = (name: Section) => {
+        setSection(name);
+        setOpenPlanId(null);
+    };
+    const notify = (title: string, description: string) =>
+        setNotifications((current) => [
+            { id: `notice-${Date.now()}`, title, description, time: "Baru saja", read: false },
+            ...current,
+        ]);
+    const approvePlan = (plan: Plan) => {
+        setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Disetujui" } : p)));
+        notify("Content plan disetujui", `${CLIENT_ACCOUNT.name} menyetujui ${plan.title}.`);
+    };
+    const approveItem = (item: Item) => {
+        setContentItems((current) => current.map((i) => (i.id === item.id ? { ...i, status: "Brief disetujui" } : i)));
+        notify("Brief disetujui", `${CLIENT_ACCOUNT.name} menyetujui ${item.title}.`);
+    };
+    const logout = () => {
+        localStorage.removeItem(ADMIN_SESSION_KEY);
+        router.replace("/login");
+    };
+
+    const planCard = (plan: Plan) => (
+        <article key={plan.id} className="rounded-2xl border bg-card p-5 shadow-card">
+            <h3 className="font-semibold">{plan.title}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+                {plan.period} · {plan.count} konten · {plan.status}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <button onClick={() => setOpenPlanId(plan.id)} className="text-xs font-medium text-primary hover:underline">
+                    Lihat detail <ArrowRight size={13} className="ml-1 inline" />
+                </button>
+                {plan.status === "Menunggu review" && (
+                    <ApproveButton label="Setujui content plan" onClick={() => approvePlan(plan)} />
+                )}
+            </div>
+        </article>
+    );
+
+    const itemList = (list: Item[], empty: string) => (
+        <div className="divide-y rounded-2xl border bg-card shadow-card">
+            {list.length === 0 && <p className="p-5 text-sm text-muted-foreground">{empty}</p>}
+            {list.map((item) => (
+                <div key={item.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                    <div className="w-24 shrink-0 text-xs">
+                        <p className="font-semibold">{dayLabel(item.date)}</p>
+                        <p className="mt-0.5 text-muted-foreground">{item.time}</p>
+                    </div>
+                    <div className="min-w-40 flex-1">
+                        <p className="break-words text-sm font-medium">{item.title}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            {item.format} · {item.pillar} · {item.channel}
+                        </p>
+                    </div>
+                    {item.status === "Menunggu review" ? (
+                        <ApproveButton label="Setujui brief" onClick={() => approveItem(item)} />
+                    ) : (
+                        <span className="text-xs text-muted-foreground">{item.status}</span>
+                    )}
+                </div>
+            ))}
+        </div>
+    );
+
+    return (
+        <div className="min-h-svh bg-background text-foreground">
+            <aside className="fixed inset-y-0 z-30 hidden w-[248px] flex-col overflow-y-auto border-r bg-card p-4 md:flex">
+                <div className="flex items-center gap-3 px-1 py-2">
+                    <Image src={logo} alt="" width={40} height={40} className="size-10 shrink-0" loading="eager" />
+                    <div>
+                        <div className="font-semibold tracking-tight">haltev</div>
+                        <div className="text-xs text-muted-foreground">Portal Client</div>
+                    </div>
+                </div>
+                <nav className="mt-8 space-y-1">
+                    {NAV.map(({ name, icon: Icon }) => (
+                        <button
+                            key={name}
+                            onClick={() => go(name)}
+                            className={`flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm ${section === name ? "bg-secondary font-medium text-secondary-foreground" : "text-muted-foreground hover:bg-surface-2"}`}
+                        >
+                            <Icon size={18} strokeWidth={1.8} />
+                            {name}
+                            {name === "Perlu Review" && pendingCount > 0 && (
+                                <span className="ml-auto rounded-full bg-danger px-2 py-0.5 text-[11px] font-medium text-white">
+                                    {pendingCount}
+                                </span>
+                            )}
+                        </button>
+                    ))}
+                </nav>
+                <div className="mt-auto pt-4">
+                    <p className="truncate px-2 text-sm font-medium">{CLIENT_ACCOUNT.name}</p>
+                    <p className="px-2 text-xs text-muted-foreground">{CLIENT_ACCOUNT.role}</p>
+                    <button
+                        onClick={logout}
+                        className="mt-2 flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-danger-text hover:bg-danger-tint"
+                    >
+                        <LogOut size={16} /> Keluar
+                    </button>
+                </div>
+            </aside>
+
+            <div className="md:pl-[248px]">
+                <header className="flex items-center justify-between border-b px-4 py-3 md:hidden">
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                        <Image src={logo} alt="" width={32} height={32} className="size-8" /> Portal Client
+                    </span>
+                    <button onClick={logout} className="flex items-center gap-1 text-xs font-medium text-danger-text">
+                        <LogOut size={16} /> Keluar
+                    </button>
+                </header>
+                <main
+                    className={`mx-auto space-y-6 p-4 pb-24 md:p-8 ${section === "Meta Ads" ? "max-w-[1440px]" : "max-w-4xl"}`}
+                >
+                    {openPlan ? (
+                        <>
+                            <button
+                                onClick={() => setOpenPlanId(null)}
+                                className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                            >
+                                <ArrowLeft size={15} /> Kembali
+                            </button>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h1 className="text-2xl font-semibold tracking-tight">{openPlan.title}</h1>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        {openPlan.period} · {openPlan.status}
+                                    </p>
+                                </div>
+                                {openPlan.status === "Menunggu review" && (
+                                    <ApproveButton label="Setujui content plan" onClick={() => approvePlan(openPlan)} />
+                                )}
+                            </div>
+                            {itemList(
+                                myItems.filter((item) => item.planId === openPlan.id),
+                                "Belum ada brief di plan ini.",
+                            )}
+                        </>
+                    ) : (
+                        <>
+                            <h1 className="text-2xl font-semibold tracking-tight">
+                                {section === "Ringkasan" ? `Halo, ${CLIENT_ACCOUNT.name}` : section}
+                            </h1>
+                            {section === "Ringkasan" && (
+                                <>
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        {[
+                                            { label: "Perlu review", value: pendingCount, to: "Perlu Review" as const },
+                                            { label: "Content plan", value: myPlans.length, to: "Content Plan" as const },
+                                        ].map((card) => (
+                                            <button
+                                                key={card.label}
+                                                onClick={() => go(card.to)}
+                                                className="rounded-2xl border bg-card p-5 text-left shadow-card hover:shadow-raised"
+                                            >
+                                                <span className="text-sm text-muted-foreground">{card.label}</span>
+                                                <span className="mt-3 block text-3xl font-semibold">{card.value}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <h2 className="font-semibold">Jadwal konten</h2>
+                                    {itemList(myItems, "Belum ada konten.")}
+                                </>
+                            )}
+                            {section === "Content Plan" && (
+                                <div className="grid gap-3 lg:grid-cols-2">
+                                    {myPlans.length ? (
+                                        myPlans.map(planCard)
+                                    ) : (
+                                        <p className="text-sm text-muted-foreground">Belum ada content plan dikirim.</p>
+                                    )}
+                                </div>
+                            )}
+                            {section === "Meta Ads" && (
+                                <MetaAdsView ads={demoData.clientMetaAds} onShowDetails={setDetail} />
+                            )}
+                            {section === "Perlu Review" && (
+                                <>
+                                    <h2 className="font-semibold">Content plan</h2>
+                                    {pendingPlans.length ? (
+                                        <div className="grid gap-3 lg:grid-cols-2">{pendingPlans.map(planCard)}</div>
+                                    ) : (
+                                        <p className="text-sm text-muted-foreground">
+                                            Tidak ada content plan yang menunggu.
+                                        </p>
+                                    )}
+                                    <h2 className="font-semibold">Brief</h2>
+                                    {itemList(pendingItems, "Tidak ada brief yang menunggu.")}
+                                </>
+                            )}
+                        </>
+                    )}
+                    {detail && <DetailDialog record={detail} onClose={() => setDetail(null)} />}
+                </main>
+            </div>
+            <nav className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-4 border-t bg-card md:hidden">
+                {NAV.map(({ name, icon: Icon }) => (
+                    <button
+                        key={name}
+                        onClick={() => go(name)}
+                        className={`flex flex-col items-center justify-center gap-1 text-[11px] ${section === name ? "font-medium text-primary" : "text-muted-foreground"}`}
+                    >
+                        <Icon size={19} />
+                        {name === "Perlu Review" && pendingCount > 0 ? `${name} (${pendingCount})` : name}
+                    </button>
+                ))}
+            </nav>
+        </div>
+    );
+}
+
+function ApproveButton({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button
+            onClick={onClick}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary-hover"
+        >
+            <Check size={14} /> {label}
+        </button>
+    );
+}

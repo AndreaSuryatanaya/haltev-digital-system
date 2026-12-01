@@ -21,12 +21,14 @@ export function PlanView({
     clientName,
     items,
     onSubmit,
+    onSend,
     onClose,
 }: {
     plan: Plan;
     clientName: string;
     items: Item[];
     onSubmit: (input: Submission) => void;
+    onSend: () => void;
     onClose: () => void;
 }) {
     const [date, setDate] = useState(plan.periodStart);
@@ -72,6 +74,15 @@ export function PlanView({
                 <p className="mt-1 text-sm text-muted-foreground">
                     {clientName} · {plan.period} · {plan.status}
                 </p>
+                {plan.status === "Draft" && (
+                    <button
+                        type="button"
+                        onClick={onSend}
+                        className="mt-3 h-10 rounded-lg border border-primary px-4 text-sm font-medium text-primary hover:bg-secondary"
+                    >
+                        Kirim content plan ke client
+                    </button>
+                )}
 
                 <form onSubmit={submit} className="mt-5 space-y-4 rounded-xl bg-surface-2 p-4">
                     <h3 className="text-sm font-semibold">Ajukan konten</h3>

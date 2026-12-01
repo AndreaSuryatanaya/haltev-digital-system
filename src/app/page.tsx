@@ -1,5 +1,5 @@
-import { DemoDashboard } from "@/demo/dashboard";
+import { DemoHome } from "@/demo/home";
 
 export default function Home() {
-  return <DemoDashboard />;
+  return <DemoHome />;
 }

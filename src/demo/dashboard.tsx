@@ -31,6 +31,7 @@ import logo from "@/assets/haltev.png";
 import demoData from "@/demo/data.json";
 import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_SESSION_KEY } from "@/demo/session";
+import { useDemoStore } from "@/demo/store";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
@@ -44,6 +45,7 @@ const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
 const statusTone: Record<string, string> = {
     "Menunggu review": "bg-warning-tint text-warning-text",
     "Brief disetujui": "bg-success-tint text-success-text",
+    Disetujui: "bg-success-tint text-success-text",
     Produksi: "bg-info-tint text-info-text",
     Tayang: "bg-neutral-tint text-neutral-text",
     Draft: "bg-surface-2 text-muted-foreground",
@@ -54,17 +56,23 @@ const formatPlanDate = (date: string) =>
     new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(
         new Date(`${date}T12:00:00`),
     );
-type DetailRecord = { title: string; subtitle?: string; rows: { label: string; value: string }[] };
+export type DetailRecord = { title: string; subtitle?: string; rows: { label: string; value: string }[] };
 
 export function DemoDashboard() {
     const router = useRouter();
     const [sessionReady, setSessionReady] = useState(false);
     const [section, setSection] = useState<Section>("Ringkasan");
-    const [clients, setClients] = useState([...demoData.clients]);
-    const [plans, setPlans] = useState([...demoData.plans]);
-    const [contentItems, setContentItems] = useState([...demoData.items]);
+    const {
+        clients,
+        plans,
+        items: contentItems,
+        notifications,
+        setClients,
+        setPlans,
+        setContentItems,
+        setNotifications,
+    } = useDemoStore();
     const [openPlanId, setOpenPlanId] = useState<string | null>(null);
-    const [notifications, setNotifications] = useState([...demoData.notifications]);
     const [clientId, setClientId] = useState<string>("all");
     const [query, setQuery] = useState("");
     const [mobileNav, setMobileNav] = useState(false);
@@ -212,6 +220,19 @@ export function DemoDashboard() {
                 id: `notice-${id}`,
                 title: "Konten berhasil diajukan",
                 description: `${input.title} menunggu review.`,
+                time: "Baru saja",
+                read: false,
+            },
+            ...current,
+        ]);
+    };
+    const sendPlan = (plan: (typeof demoData.plans)[number]) => {
+        setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Menunggu review" } : p)));
+        setNotifications((current) => [
+            {
+                id: `notice-send-${Date.now()}`,
+                title: "Content plan dikirim ke client",
+                description: `${plan.title} menunggu persetujuan client.`,
                 time: "Baru saja",
                 read: false,
             },
@@ -498,6 +519,7 @@ export function DemoDashboard() {
                             clientName={clientName(openPlan.clientId)}
                             items={contentItems.filter((item) => item.planId === openPlan.id)}
                             onSubmit={(input) => addContent(openPlan, input)}
+                                onSend={() => sendPlan(openPlan)}
                             onClose={() => setOpenPlanId(null)}
                         />
                     ) : (
@@ -794,7 +816,7 @@ export function DemoDashboard() {
                                 )}
                             </section>
                         )}
-                        {section === "Meta Ads" && <MetaAdsView onShowDetails={showDetails} />}
+                        {section === "Meta Ads" && <MetaAdsView ads={demoData.metaAds} onShowDetails={showDetails} />}
                         {section === "Pengaturan" && (
                             <section className="max-w-3xl rounded-2xl border bg-card p-5 shadow-card md:p-7">
                                 <div className="flex items-start gap-4">
@@ -804,7 +826,7 @@ export function DemoDashboard() {
                                     <div>
                                         <h2 className="font-semibold">Preferensi workspace</h2>
                                         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                                            Data yang ditambahkan di sesi ini tersedia selama halaman tetap terbuka.
+                                            Data yang ditambahkan tersimpan di browser ini.
                                         </p>
                                     </div>
                                 </div>
@@ -1056,8 +1078,13 @@ function FormField({ label, children }: { label: string; children: React.ReactNo
 
 const rupiah = (value: number) => `Rp${new Intl.NumberFormat("id-ID").format(value)}`;
 
-function MetaAdsView({ onShowDetails }: { onShowDetails: (record: DetailRecord) => void }) {
-    const ads = demoData.metaAds;
+export function MetaAdsView({
+    ads,
+    onShowDetails,
+}: {
+    ads: typeof demoData.metaAds;
+    onShowDetails: (record: DetailRecord) => void;
+}) {
     const maxSpend = Math.max(...ads.daily.map((day) => day.spend));
     const metrics = [
         {
@@ -1408,7 +1435,7 @@ function ItemRow({
     );
 }
 
-function DetailDialog({ record, onClose }: { record: DetailRecord; onClose: () => void }) {
+export function DetailDialog({ record, onClose }: { record: DetailRecord; onClose: () => void }) {
     return (
         <div className="fixed inset-0 z-[80] grid place-items-center p-4">
             <button

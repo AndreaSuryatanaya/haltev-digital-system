@@ -416,6 +416,114 @@
       }
     ]
   },
+  "clientMetaAds": {
+    "accountName": "Bestkids Ads",
+    "accountId": "act_20962096",
+    "currency": "IDR",
+    "period": "1–30 November 2026",
+    "summary": {
+      "spend": 3800000,
+      "impressions": 400000,
+      "reach": 246000,
+      "clicks": 7500,
+      "ctr": 1.88,
+      "cpc": 507,
+      "results": 380,
+      "costPerResult": 10000,
+      "roas": 4.3
+    },
+    "daily": [
+      {
+        "day": "24 Nov",
+        "spend": 112000,
+        "results": 10
+      },
+      {
+        "day": "25 Nov",
+        "spend": 121000,
+        "results": 12
+      },
+      {
+        "day": "26 Nov",
+        "spend": 108000,
+        "results": 9
+      },
+      {
+        "day": "27 Nov",
+        "spend": 134000,
+        "results": 13
+      },
+      {
+        "day": "28 Nov",
+        "spend": 142000,
+        "results": 15
+      },
+      {
+        "day": "29 Nov",
+        "spend": 158000,
+        "results": 17
+      },
+      {
+        "day": "30 Nov",
+        "spend": 163000,
+        "results": 18
+      }
+    ],
+    "campaigns": [
+      {
+        "name": "Pendaftaran Kelas Phonics",
+        "objective": "Leads",
+        "status": "Aktif",
+        "budget": 90000,
+        "spend": 2450000,
+        "impressions": 214000,
+        "clicks": 4710,
+        "ctr": 2.2,
+        "results": 238,
+        "costPerResult": 10294,
+        "roas": 4.6
+      },
+      {
+        "name": "Cerita Orang Tua",
+        "objective": "Awareness",
+        "status": "Aktif",
+        "budget": 50000,
+        "spend": 1350000,
+        "impressions": 186000,
+        "clicks": 2790,
+        "ctr": 1.5,
+        "results": 142,
+        "costPerResult": 9507,
+        "roas": 3.8
+      }
+    ],
+    "topAds": [
+      {
+        "name": "Trial Kelas · Video 15 detik",
+        "campaign": "Pendaftaran Kelas Phonics",
+        "results": 126,
+        "costPerResult": 9100,
+        "roas": 5.2,
+        "tone": "from-blue-500 to-indigo-600"
+      },
+      {
+        "name": "5 Cara Belajar Phonics · Carousel",
+        "campaign": "Pendaftaran Kelas Phonics",
+        "results": 88,
+        "costPerResult": 10400,
+        "roas": 4.1,
+        "tone": "from-rose-400 to-orange-500"
+      },
+      {
+        "name": "Langkah Kecil, Bangga Besar · Reels",
+        "campaign": "Cerita Orang Tua",
+        "results": 74,
+        "costPerResult": 8900,
+        "roas": 4.0,
+        "tone": "from-teal-400 to-emerald-600"
+      }
+    ]
+  },
   "notifications": [
     {
       "id": "notice-review",

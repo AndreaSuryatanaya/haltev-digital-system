@@ -6,3 +6,11 @@ export const ADMIN_ACCOUNT = {
   name: "Andrea Suryatanaya",
   role: "Admin Haltev",
 } as const;
+
+export const CLIENT_ACCOUNT = {
+  email: "client@bestkids.local",
+  password: "client1234",
+  name: "Nadia Putri",
+  role: "Client · Bestkids",
+  clientId: "bestkids",
+} as const;
