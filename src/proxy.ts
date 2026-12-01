@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // Pemeriksaan peran ada di halaman/service (lib/auth) dan di RLS.
 export async function proxy(request: NextRequest) {
   // Beranda adalah demo mandiri; jangan meminta sesi Supabase untuk menampilkannya.
-  if (request.nextUrl.pathname === "/") return NextResponse.next();
+  if (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/login") return NextResponse.next();
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(

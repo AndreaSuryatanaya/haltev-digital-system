@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Activity, ArrowDown, ArrowRight, Bell, CalendarDays, Check, ChevronDown, CircleHelp, Command, FileText, Filter, LayoutDashboard, ListChecks, Menu, Plus, Search, Settings2, Sparkles, Users, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Activity, ArrowDown, ArrowRight, BarChart3, Bell, CalendarDays, Check, ChevronDown, Command, FileText, Filter, LayoutDashboard, ListChecks, LogOut, Menu, Plus, Search, Settings2, Sparkles, TrendingUp, Users, X } from "lucide-react";
 import demoData from "@/demo/data.json";
+import { DEMO_SESSION_KEY } from "@/demo/session";
 
-type Section = "Ringkasan" | "Client" | "Content Plan" | "Perlu Review" | "Tim" | "Pengaturan";
+type Section = "Ringkasan" | "Client" | "Content Plan" | "Perlu Review" | "Meta Ads" | "Tim" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
   { name: "Ringkasan", icon: LayoutDashboard }, { name: "Client", icon: Users }, { name: "Content Plan", icon: CalendarDays },
-  { name: "Perlu Review", icon: ListChecks }, { name: "Tim", icon: Users }, { name: "Pengaturan", icon: Settings2 },
+  { name: "Perlu Review", icon: ListChecks }, { name: "Meta Ads", icon: BarChart3 }, { name: "Tim", icon: Users }, { name: "Pengaturan", icon: Settings2 },
 ];
 const statusTone: Record<string, string> = {
   "Menunggu review": "bg-warning-tint text-warning-text", "Brief disetujui": "bg-success-tint text-success-text",
@@ -17,14 +19,26 @@ const dateLabel = (date: string) => new Intl.DateTimeFormat("id-ID", { day: "num
 const clientName = (id: string) => demoData.clients.find((client) => client.id === id)?.name ?? "Client";
 
 export function DemoDashboard() {
+  const router = useRouter();
+  const [sessionReady, setSessionReady] = useState(false);
   const [section, setSection] = useState<Section>("Ringkasan");
   const [clientId, setClientId] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
   const [approved, setApproved] = useState<string[]>([]);
+  useEffect(() => {
+    if (localStorage.getItem(DEMO_SESSION_KEY) !== "admin") router.replace("/login");
+    else setSessionReady(true);
+  }, [router]);
   const items = useMemo(() => demoData.items.filter((item) => (clientId === "all" || item.clientId === clientId) && `${item.title} ${clientName(item.clientId)} ${item.pillar}`.toLowerCase().includes(query.toLowerCase())), [clientId, query]);
   const pending = items.filter((item) => item.status === "Menunggu review" && !approved.includes(item.id));
   const go = (name: Section) => { setSection(name); setMobileNav(false); };
+  const logout = () => {
+    localStorage.removeItem(DEMO_SESSION_KEY);
+    router.replace("/login");
+  };
+
+  if (!sessionReady) return <main className="grid min-h-svh place-items-center bg-background"><div className="size-8 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-label="Memuat demo"/></main>;
 
   return <div className="min-h-svh bg-background text-foreground">
     <aside className={`${mobileNav ? "fixed inset-0 z-50 flex" : "hidden"} md:fixed md:inset-y-0 md:z-30 md:flex md:w-[248px] md:flex-col md:border-r md:bg-card`}>
@@ -37,7 +51,7 @@ export function DemoDashboard() {
         <div className="mt-8 flex items-center justify-between px-3"><span className="label-mono text-muted-foreground">CLIENT AKTIF</span><button title="Semua client" onClick={() => setClientId("all")} className="rounded-md p-1 text-muted-foreground hover:bg-surface-2"><Plus size={15}/></button></div>
         <div className="mt-2 space-y-1">{demoData.clients.map((client) => <button key={client.id} onClick={() => { setClientId(client.id); go("Ringkasan"); }} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm ${clientId === client.id ? "bg-surface-2 font-medium" : "text-muted-foreground hover:bg-surface-2"}`}><span className={`size-2.5 rounded-full bg-gradient-to-br ${client.accent}`}/><span className="flex-1 truncate">{client.name}</span><span className="text-xs text-muted-foreground">{demoData.items.filter((i) => i.clientId === client.id).length}</span></button>)}</div>
         <div className="mt-auto rounded-xl bg-surface-2 p-3"><div className="flex items-center gap-2 text-xs font-medium"><Sparkles size={15} className="text-primary"/>Ruang demo</div><p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Semua isi di sini adalah data contoh untuk presentasi.</p><button onClick={() => go("Pengaturan")} className="mt-2 text-xs font-medium text-primary">Lihat pengaturan demo <ArrowRight size={12} className="inline"/></button></div>
-        <div className="mt-3 flex items-center gap-3 rounded-xl px-2 py-2"><div className="grid size-9 place-items-center rounded-full bg-blue-100 text-xs font-semibold text-blue-800">AS</div><div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">Andrea Suryatanaya</div><div className="text-xs text-muted-foreground">Admin Haltev</div></div><button title="Bantuan" className="rounded-md p-1.5 text-muted-foreground"><CircleHelp size={17}/></button></div>
+        <div className="mt-3 flex items-center gap-2 rounded-xl px-2 py-2"><div className="grid size-9 place-items-center rounded-full bg-blue-100 text-xs font-semibold text-blue-800">AS</div><div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">Andrea Suryatanaya</div><div className="text-xs text-muted-foreground">Admin Haltev</div></div><button title="Keluar dari demo" onClick={logout} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-muted-foreground transition hover:bg-danger-tint hover:text-danger-text"><LogOut size={16}/><span className="text-xs font-medium">Keluar</span></button></div>
       </div>
     </aside>
 
@@ -69,12 +83,43 @@ export function DemoDashboard() {
         </>}
         {section === "Client" && <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">{demoData.clients.filter((c) => (clientId === "all" || c.id === clientId) && `${c.name} ${c.category} ${c.contact}`.toLowerCase().includes(query.toLowerCase())).map((client) => <ClientCard key={client.id} client={client} plan={demoData.plans.find((p) => p.clientId === client.id && p.status !== "Draft") ?? demoData.plans.find((p) => p.clientId === client.id)!} onClick={() => { setClientId(client.id); go("Content Plan"); }}/>)}</section>}
         {(section === "Content Plan" || section === "Perlu Review") && <section className="overflow-hidden rounded-2xl border bg-card shadow-card"><div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><div><h2 className="font-semibold">{section === "Perlu Review" ? "Brief menunggu review" : "Semua konten"}</h2><p className="mt-0.5 text-xs text-muted-foreground">{section === "Perlu Review" ? `${pending.length} brief perlu persetujuan` : `${items.length} konten ditemukan`}</p></div><button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground"><Filter size={15}/> Filter</button></div><div className="divide-y">{(section === "Perlu Review" ? pending : items).map((item) => <ItemRow key={item.id} item={item} client={clientName(item.clientId)} onApprove={() => setApproved((old) => [...old, item.id])}/>)}</div>{(section === "Perlu Review" ? pending : items).length === 0 && <div className="p-12 text-center"><Check size={24} className="mx-auto text-success"/><p className="mt-3 font-medium">Semua beres!</p><p className="mt-1 text-sm text-muted-foreground">Tidak ada konten yang menunggu review.</p></div>}</section>}
+        {section === "Meta Ads" && <MetaAdsView />}
         {section === "Tim" && <section className="overflow-hidden rounded-2xl border bg-card shadow-card"><div className="border-b px-5 py-4"><h2 className="font-semibold">Anggota workspace</h2><p className="mt-0.5 text-xs text-muted-foreground">Orang-orang yang bekerja di Haltev Studio</p></div><div className="divide-y">{demoData.team.filter((person) => `${person.name} ${person.email} ${person.client}`.toLowerCase().includes(query.toLowerCase())).map((person) => <div key={person.email} className="flex items-center gap-3 px-5 py-4"><span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">{person.initials}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{person.name}</p><p className="truncate text-xs text-muted-foreground">{person.email}</p></div><span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">{person.client}</span><span className="min-w-28 text-right text-xs text-muted-foreground">{person.role}</span></div>)}</div></section>}
         {section === "Pengaturan" && <section className="max-w-3xl rounded-2xl border bg-card p-5 shadow-card md:p-7"><div className="flex items-start gap-4"><span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary"><Sparkles size={20}/></span><div><h2 className="font-semibold">Mode presentasi demo</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Halaman ini menampilkan data contoh yang disediakan langsung di aplikasi. Perubahan seperti menyetujui brief hanya berlaku selama halaman demo dibuka dan akan kembali ke data awal saat dimuat ulang.</p></div></div><div className="mt-6 grid gap-3 sm:grid-cols-2">{[{ k: "Sumber data", v: "JSON lokal dalam memori" }, { k: "Client contoh", v: `${demoData.clients.length} workspace` }, { k: "Content plan", v: `${demoData.plans.length} plan` }, { k: "Konten contoh", v: `${demoData.items.length} item konten` }].map((x) => <div key={x.k} className="rounded-xl bg-surface-2 p-4"><p className="text-xs text-muted-foreground">{x.k}</p><p className="mt-1 font-medium">{x.v}</p></div>)}</div><div className="mt-6 flex items-center gap-2 rounded-xl border border-success/20 bg-success-tint p-4 text-sm text-success-text"><Check size={17}/> Demo siap digunakan untuk presentasi.</div></section>}
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t pt-5 text-xs text-muted-foreground"><span>Haltev Digital Service <span className="mx-1">·</span> Demo workspace</span><span>Data fiktif untuk keperluan presentasi</span></footer>
       </main>
     </div>
   </div>;
+}
+
+const rupiah = (value: number) => `Rp${new Intl.NumberFormat("id-ID").format(value)}`;
+
+function MetaAdsView() {
+  const ads = demoData.metaAds;
+  const maxSpend = Math.max(...ads.daily.map((day) => day.spend));
+  const metrics = [
+    { label: "Total spend", value: rupiah(ads.summary.spend), note: "+12,8% vs periode lalu", icon: TrendingUp, tint: "bg-blue-50 text-blue-700" },
+    { label: "Impressions", value: new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 }).format(ads.summary.impressions), note: `${new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 }).format(ads.summary.reach)} akun dijangkau`, icon: Users, tint: "bg-violet-50 text-violet-700" },
+    { label: "Link clicks", value: new Intl.NumberFormat("id-ID").format(ads.summary.clicks), note: `CTR ${ads.summary.ctr}%`, icon: ArrowRight, tint: "bg-cyan-50 text-cyan-700" },
+    { label: "Hasil", value: new Intl.NumberFormat("id-ID").format(ads.summary.results), note: `Biaya/hasil ${rupiah(ads.summary.costPerResult)}`, icon: TargetIcon, tint: "bg-emerald-50 text-emerald-700" },
+    { label: "ROAS", value: `${ads.summary.roas}x`, note: "Return on ad spend", icon: BarChart3, tint: "bg-amber-50 text-amber-700" },
+  ];
+
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"><div className="flex items-center gap-2"><Sparkles size={17}/><span><strong>Data simulasi</strong> · Performa Meta Ads contoh untuk presentasi.</span></div><span className="rounded-full bg-white/70 px-2.5 py-1 text-xs font-medium">{ads.period}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Overview performa</h2><p className="mt-0.5 text-sm text-muted-foreground">Akun: {ads.accountName} <span className="mx-1">·</span>{ads.accountId} <span className="mx-1">·</span>{ads.currency}</p></div><button className="inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm"><CalendarDays size={15}/>{ads.period}<ChevronDown size={14}/></button></div>
+    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{metrics.map(({ label, value, note, icon: Icon, tint }) => <div key={label} className="rounded-2xl border bg-card p-4 shadow-card"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{label}</span><span className={`grid size-8 place-items-center rounded-lg ${tint}`}><Icon size={16}/></span></div><p className="mt-4 text-xl font-semibold tracking-tight">{value}</p><p className="mt-1 text-[11px] text-muted-foreground">{note}</p></div>)}</section>
+    <section className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.7fr)]">
+      <div className="rounded-2xl border bg-card p-5 shadow-card"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">Spend & hasil harian</h3><p className="mt-1 text-xs text-muted-foreground">7 hari terakhir · nominal dalam rupiah</p></div><span className="inline-flex items-center gap-1.5 rounded-full bg-success-tint px-2.5 py-1 text-xs font-medium text-success-text"><TrendingUp size={13}/> Performa tumbuh</span></div><div className="mt-6 flex h-48 items-end gap-2 border-b px-1 sm:gap-4">{ads.daily.map((day) => <div key={day.day} className="group flex h-full flex-1 flex-col items-center justify-end gap-2"><div className="relative flex h-[145px] w-full items-end justify-center"><div title={`${rupiah(day.spend)} · ${day.results} hasil`} className="w-full max-w-12 rounded-t-md bg-gradient-to-t from-blue-600 to-cyan-400 transition-opacity group-hover:opacity-80" style={{ height: `${Math.max(8, day.spend / maxSpend * 100)}%` }}/></div><span className="mb-2 text-[10px] text-muted-foreground sm:text-xs">{day.day}</span></div>)}</div><div className="mt-4 flex items-center justify-between text-xs text-muted-foreground"><span><span className="mr-1.5 inline-block size-2 rounded-sm bg-primary"/>Spend</span><span>Rata-rata {rupiah(Math.round(ads.summary.spend / 30))}/hari</span></div></div>
+      <div className="rounded-2xl border bg-card p-5 shadow-card"><h3 className="font-semibold">Ringkasan akun</h3><p className="mt-1 text-xs text-muted-foreground">Angka gabungan semua kampanye</p><div className="mt-5 space-y-4">{[{ label: "Cost per click", value: rupiah(ads.summary.cpc) }, { label: "Click-through rate", value: `${ads.summary.ctr}%` }, { label: "Cost per result", value: rupiah(ads.summary.costPerResult) }, { label: "Return on ad spend", value: `${ads.summary.roas}x` }].map((metric) => <div key={metric.label} className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0"><span className="text-sm text-muted-foreground">{metric.label}</span><span className="text-sm font-semibold">{metric.value}</span></div>)}</div><div className="mt-5 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-800">Kampanye menghasilkan <strong>{ads.summary.results.toLocaleString("id-ID")} hasil</strong> dengan ROAS rata-rata <strong>{ads.summary.roas}x</strong>.</div></div>
+    </section>
+    <section className="overflow-hidden rounded-2xl border bg-card shadow-card"><div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4"><div><h3 className="font-semibold">Kampanye</h3><p className="mt-1 text-xs text-muted-foreground">Rangkuman performa per kampanye</p></div><button className="rounded-lg border px-3 py-2 text-xs text-muted-foreground"><Filter size={14} className="mr-1 inline"/>Filter</button></div><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-surface-2 text-xs text-muted-foreground"><tr>{["Kampanye", "Status", "Spend", "Impressions", "CTR", "Hasil", "Biaya/hasil", "ROAS"].map((label) => <th key={label} className="px-4 py-3 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y">{ads.campaigns.map((campaign) => <tr key={campaign.name} className="hover:bg-surface-2/70"><td className="px-4 py-3.5"><p className="font-medium">{campaign.name}</p><p className="mt-1 text-xs text-muted-foreground">{campaign.objective} · budget {rupiah(campaign.budget)}/hari</p></td><td className="px-4 py-3.5"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${campaign.status === "Aktif" ? "bg-success-tint text-success-text" : "bg-surface-2 text-muted-foreground"}`}>{campaign.status}</span></td><td className="px-4 py-3.5 whitespace-nowrap">{rupiah(campaign.spend)}</td><td className="px-4 py-3.5">{campaign.impressions.toLocaleString("id-ID")}</td><td className="px-4 py-3.5">{campaign.ctr}%</td><td className="px-4 py-3.5">{campaign.results}</td><td className="px-4 py-3.5 whitespace-nowrap">{rupiah(campaign.costPerResult)}</td><td className="px-4 py-3.5 font-semibold">{campaign.roas}x</td></tr>)}</tbody></table></div></section>
+    <section><div className="mb-3"><h3 className="font-semibold">Iklan terbaik</h3><p className="mt-1 text-xs text-muted-foreground">Kreatif dengan hasil terbaik pada periode ini</p></div><div className="grid gap-3 md:grid-cols-3">{ads.topAds.map((ad, i) => <div key={ad.name} className="flex gap-3 rounded-2xl border bg-card p-4 shadow-card"><div className={`grid size-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${ad.tone} text-sm font-bold text-white`}>0{i + 1}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{ad.name}</p><p className="mt-1 truncate text-xs text-muted-foreground">{ad.campaign}</p><div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs"><span><strong>{ad.results}</strong> hasil</span><span><strong>{rupiah(ad.costPerResult)}</strong>/hasil</span><span className="font-semibold text-success-text">{ad.roas}x ROAS</span></div></div></div>)}</div></section>
+  </div>;
+}
+
+function TargetIcon({ size = 16 }: { size?: number }) {
+  return <span className="text-[15px] font-bold leading-none" style={{ fontSize: size }}>◎</span>;
 }
 
 function ItemRow({ item, client, onApprove }: { item: (typeof demoData.items)[number]; client: string; onApprove: () => void }) {
