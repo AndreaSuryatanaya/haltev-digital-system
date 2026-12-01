@@ -17,7 +17,6 @@ import {
     FileText,
     Filter,
     LayoutDashboard,
-    ListChecks,
     LogOut,
     Menu,
     Plus,
@@ -33,13 +32,11 @@ import demoData from "@/demo/data.json";
 import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_SESSION_KEY } from "@/demo/session";
 
-type Section = "Ringkasan" | "Client" | "Content Plan" | "Perlu Review" | "Meta Ads" | "Tim" | "Pengaturan";
+type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
     { name: "Ringkasan", icon: LayoutDashboard },
     { name: "Client", icon: Users },
     { name: "Content Plan", icon: CalendarDays },
-    // Disembunyikan sementara.
-    // { name: "Perlu Review", icon: ListChecks },
     { name: "Meta Ads", icon: BarChart3 },
     { name: "Tim", icon: Users },
     { name: "Pengaturan", icon: Settings2 },
@@ -75,7 +72,6 @@ export function DemoDashboard() {
     const [createDialog, setCreateDialog] = useState<"client" | "plan" | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
     const [detailRecord, setDetailRecord] = useState<DetailRecord | null>(null);
-    const [approved, setApproved] = useState<string[]>([]);
     useEffect(() => {
         if (localStorage.getItem(ADMIN_SESSION_KEY) !== "admin") router.replace("/login");
         else {
@@ -105,7 +101,6 @@ export function DemoDashboard() {
             count: 0,
             progress: 0,
         };
-    const pending = items.filter((item) => item.status === "Menunggu review" && !approved.includes(item.id));
     const unreadNotifications = notifications.filter((notification) => !notification.read).length;
     const go = (name: Section) => {
         setSection(name);
@@ -284,11 +279,6 @@ export function DemoDashboard() {
                             >
                                 <Icon size={18} strokeWidth={1.8} />
                                 {name}
-                                {name === "Perlu Review" && (
-                                    <span className="ml-auto rounded-full bg-danger px-2 py-0.5 text-[11px] font-medium text-white">
-                                        {pending.length}
-                                    </span>
-                                )}
                             </button>
                         ))}
                     </nav>
@@ -520,9 +510,7 @@ export function DemoDashboard() {
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     {section === "Ringkasan"
                                         ? "Ini yang sedang terjadi di workspace kamu."
-                                        : section === "Perlu Review"
-                                          ? "Brief yang menunggu persetujuan client."
-                                          : `Kelola ${section.toLowerCase()} di workspace Haltev Studio.`}
+                                        : `Kelola ${section.toLowerCase()} di workspace Haltev Studio.`}
                                 </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -553,7 +541,7 @@ export function DemoDashboard() {
                         </div>
                         {section === "Ringkasan" && (
                             <>
-                                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                                <section className="grid gap-4 sm:grid-cols-3">
                                     {[
                                         {
                                             label: "Client aktif",
@@ -568,13 +556,6 @@ export function DemoDashboard() {
                                             note: "di 3 content plan",
                                             icon: FileText,
                                             color: "text-blue-600 bg-blue-50",
-                                        },
-                                        {
-                                            label: "Menunggu review",
-                                            value: pending.length,
-                                            note: "perlu perhatian",
-                                            icon: ListChecks,
-                                            color: "text-amber-600 bg-amber-50",
                                         },
                                         {
                                             label: "Terjadwal minggu ini",
@@ -620,7 +601,6 @@ export function DemoDashboard() {
                                                     key={item.id}
                                                     item={item}
                                                     client={clientName(item.clientId)}
-                                                    onApprove={() => setApproved((old) => [...old, item.id])}
                                                     onDetails={() => showItemDetails(item)}
                                                 />
                                             ))}
@@ -633,46 +613,6 @@ export function DemoDashboard() {
                                         </button>
                                     </section>
                                     <div className="space-y-5">
-                                        <section className="rounded-2xl border bg-card p-5 shadow-card">
-                                            <div className="flex items-center justify-between">
-                                                <div>
-                                                    <h2 className="font-semibold">Perlu review</h2>
-                                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                                        Brief menunggu keputusan
-                                                    </p>
-                                                </div>
-                                                <span className="grid size-8 place-items-center rounded-full bg-warning-tint text-sm font-semibold text-warning-text">
-                                                    {pending.length}
-                                                </span>
-                                            </div>
-                                            <div className="mt-4 space-y-3">
-                                                {pending.slice(0, 3).map((item) => (
-                                                    <button
-                                                        key={item.id}
-                                                        onClick={() => go("Perlu Review")}
-                                                        className="flex w-full items-start gap-3 rounded-xl bg-surface-2 p-3 text-left hover:bg-secondary"
-                                                    >
-                                                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-card text-primary">
-                                                            <FileText size={15} />
-                                                        </span>
-                                                        <span className="min-w-0">
-                                                            <span className="block truncate text-sm font-medium">
-                                                                {item.title}
-                                                            </span>
-                                                            <span className="mt-1 block text-xs text-muted-foreground">
-                                                                {clientName(item.clientId)} · {dateLabel(item.date)}
-                                                            </span>
-                                                        </span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                            <button
-                                                onClick={() => go("Perlu Review")}
-                                                className="mt-4 w-full rounded-lg border py-2 text-sm font-medium hover:bg-surface-2"
-                                            >
-                                                Review semua
-                                            </button>
-                                        </section>
                                         <section className="rounded-2xl border bg-card p-5 shadow-card">
                                             <div className="flex items-center justify-between">
                                                 <div>
@@ -818,17 +758,15 @@ export function DemoDashboard() {
                                 </div>
                             </section>
                         )}
-                        {(section === "Content Plan" || section === "Perlu Review") && (
+                        {section === "Content Plan" && (
                             <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
                                     <div>
                                         <h2 className="font-semibold">
-                                            {section === "Perlu Review" ? "Brief menunggu review" : "Semua konten"}
+                                            Semua konten
                                         </h2>
                                         <p className="mt-0.5 text-xs text-muted-foreground">
-                                            {section === "Perlu Review"
-                                                ? `${pending.length} brief perlu persetujuan`
-                                                : `${items.length} konten ditemukan`}
+                                            {items.length} konten ditemukan
                                         </p>
                                     </div>
                                     <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground">
@@ -836,22 +774,21 @@ export function DemoDashboard() {
                                     </button>
                                 </div>
                                 <div className="divide-y">
-                                    {(section === "Perlu Review" ? pending : items).map((item) => (
+                                    {items.map((item) => (
                                         <ItemRow
                                             key={item.id}
                                             item={item}
                                             client={clientName(item.clientId)}
-                                            onApprove={() => setApproved((old) => [...old, item.id])}
                                             onDetails={() => showItemDetails(item)}
                                         />
                                     ))}
                                 </div>
-                                {(section === "Perlu Review" ? pending : items).length === 0 && (
+                                {items.length === 0 && (
                                     <div className="p-12 text-center">
                                         <Check size={24} className="mx-auto text-success" />
-                                        <p className="mt-3 font-medium">Semua beres!</p>
+                                        <p className="mt-3 font-medium">Belum ada konten</p>
                                         <p className="mt-1 text-sm text-muted-foreground">
-                                            Tidak ada konten yang menunggu review.
+                                            Konten yang diajukan akan muncul di sini.
                                         </p>
                                     </div>
                                 )}
@@ -1423,12 +1360,10 @@ function TargetIcon({ size = 16 }: { size?: number }) {
 function ItemRow({
     item,
     client,
-    onApprove,
     onDetails,
 }: {
     item: (typeof demoData.items)[number];
     client: string;
-    onApprove: () => void;
     onDetails: () => void;
 }) {
     return (
@@ -1469,16 +1404,6 @@ function ItemRow({
             >
                 <ArrowRight size={15} />
             </button>
-            {item.status === "Menunggu review" && (
-                <button
-                    onClick={onApprove}
-                    className="grid size-8 shrink-0 place-items-center rounded-lg border text-success-text hover:bg-success-tint"
-                    aria-label={`Setujui ${item.title}`}
-                    title="Setujui brief"
-                >
-                    <Check size={16} />
-                </button>
-            )}
         </div>
     );
 }
