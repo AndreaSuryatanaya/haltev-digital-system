@@ -12,7 +12,14 @@ const CHANGE = "haltev-demo-data-change";
 export type DemoPlan = (typeof demoData.plans)[number] & { revisionNote?: string; description?: string };
 export type DemoItem = (typeof demoData.items)[number] & { revisionNote?: string; assets?: Asset[]; description?: string };
 
-export type DemoAccount = { email: string; password: string; name: string; clientId: string };
+export const CLIENT_ROLES = ["Owner", "Reviewer", "Viewer"] as const;
+export type ClientRole = (typeof CLIENT_ROLES)[number];
+// role kosong (akun lama) diperlakukan sebagai Reviewer.
+export type DemoAccount = { email: string; password: string; name: string; clientId: string;
+    role?: ClientRole;
+    contactPerson?: string;
+    phone?: string;
+};
 
 const seed = {
     accounts: [
@@ -21,6 +28,7 @@ const seed = {
             password: CLIENT_ACCOUNT.password,
             name: CLIENT_ACCOUNT.name,
             clientId: CLIENT_ACCOUNT.clientId,
+            role: "Owner",
         },
     ] as DemoAccount[],
     clients: demoData.clients,

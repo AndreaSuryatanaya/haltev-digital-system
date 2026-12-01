@@ -33,7 +33,7 @@ import demoData from "@/demo/data.json";
 import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_ACCOUNT, ADMIN_SESSION_KEY } from "@/demo/session";
 import type { Asset } from "@/demo/assets";
-import { useDemoStore, type DemoAccount, type DemoItem } from "@/demo/store";
+import { CLIENT_ROLES, useDemoStore, type ClientRole, type DemoAccount, type DemoItem } from "@/demo/store";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
@@ -84,8 +84,15 @@ export function DemoDashboard() {
     const [mobileNav, setMobileNav] = useState(false);
     const [profileMenu, setProfileMenu] = useState(false);
     const [createDialog, setCreateDialog] = useState<"client" | "plan" | "account" | null>(null);
-    const [accountNotice, setAccountNotice] = useState<{ email: string; password: string; client: string } | null>(null);
+    const [accountNotice, setAccountNotice] = useState<{
+        email: string;
+        password: string;
+        client: string;
+        role: ClientRole;
+    } | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const [contentFilterOpen, setContentFilterOpen] = useState(false);
+    const [contentFilter, setContentFilter] = useState({ status: "", format: "", channel: "" });
     const [detailRecord, setDetailRecord] = useState<DetailRecord | null>(null);
     useEffect(() => {
         if (localStorage.getItem(ADMIN_SESSION_KEY) !== "admin") router.replace("/login");
@@ -103,6 +110,13 @@ export function DemoDashboard() {
             (clientId === "all" || item.clientId === clientId) &&
             `${item.title} ${clientName(item.clientId)} ${item.pillar}`.toLowerCase().includes(query.toLowerCase()),
     );
+    const filterFields = [
+        { key: "status", label: "Status" },
+        { key: "format", label: "Format" },
+        { key: "channel", label: "Platform" },
+    ] as const;
+    const listItems = items.filter((item) => filterFields.every(({ key }) => !contentFilter[key] || item[key] === contentFilter[key]));
+    const activeFilters = filterFields.filter(({ key }) => contentFilter[key]).length;
     const clientPlan = (id: string) =>
         plans.find((plan) => plan.clientId === id && plan.status !== "Draft") ??
         plans.find((plan) => plan.clientId === id) ?? {
@@ -125,9 +139,14 @@ export function DemoDashboard() {
         setOpenPlanId(null);
         setAccountNotice(null);
     };
-    const addAccount = (input: { clientId: string; name: string; email: string; password: string }) => {
+    const addAccount = (input: Required<DemoAccount>) => {
         setAccounts((current) => [...current, input]);
-        setAccountNotice({ email: input.email, password: input.password, client: clientName(input.clientId) });
+        setAccountNotice({
+            email: input.email,
+            password: input.password,
+            client: clientName(input.clientId),
+            role: input.role,
+        });
         setSection("Tim");
         setCreateDialog(null);
     };
@@ -889,15 +908,49 @@ export function DemoDashboard() {
                                             Semua konten
                                         </h2>
                                         <p className="mt-0.5 text-xs text-muted-foreground">
-                                            {items.length} konten ditemukan
+                                            {listItems.length} konten ditemukan
                                         </p>
                                     </div>
-                                    <button className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground">
-                                        <Filter size={15} /> Filter
+                                    <button
+                                        onClick={() => setContentFilterOpen((open) => !open)}
+                                        aria-expanded={contentFilterOpen}
+                                        className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground hover:bg-surface-2"
+                                    >
+                                        <Filter size={15} /> Filter{activeFilters ? ` (${activeFilters})` : ""}
                                     </button>
                                 </div>
+                                {contentFilterOpen && (
+                                    <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
+                                        {filterFields.map(({ key, label }) => (
+                                            <label key={key} className="flex items-center gap-2 text-xs">
+                                                {label}
+                                                <select
+                                                    value={contentFilter[key]}
+                                                    onChange={(event) =>
+                                                        setContentFilter((current) => ({
+                                                            ...current,
+                                                            [key]: event.target.value,
+                                                        }))
+                                                    }
+                                                    className="select h-9 w-auto"
+                                                >
+                                                    <option value="">Semua</option>
+                                                    {[...new Set(contentItems.map((item) => item[key]))].sort().map((option) => (
+                                                        <option key={option}>{option}</option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                        ))}
+                                        <button
+                                            onClick={() => setContentFilter({ status: "", format: "", channel: "" })}
+                                            className="text-xs font-medium text-primary"
+                                        >
+                                            Reset
+                                        </button>
+                                    </div>
+                                )}
                                 <div className="divide-y">
-                                    {items.map((item) => (
+                                    {listItems.map((item) => (
                                         <ItemRow
                                             key={item.id}
                                             item={item}
@@ -906,12 +959,16 @@ export function DemoDashboard() {
                                         />
                                     ))}
                                 </div>
-                                {items.length === 0 && (
+                                {listItems.length === 0 && (
                                     <div className="p-12 text-center">
                                         <Check size={24} className="mx-auto text-success" />
-                                        <p className="mt-3 font-medium">Belum ada konten</p>
+                                        <p className="mt-3 font-medium">
+                                            {activeFilters ? "Tidak ada konten yang cocok" : "Belum ada konten"}
+                                        </p>
                                         <p className="mt-1 text-sm text-muted-foreground">
-                                            Konten yang diajukan akan muncul di sini.
+                                            {activeFilters
+                                                ? "Ubah atau reset filter untuk melihat konten lain."
+                                                : "Konten yang diajukan akan muncul di sini."}
                                         </p>
                                     </div>
                                 )}
@@ -951,7 +1008,9 @@ export function DemoDashboard() {
                         )}
                         {section === "Tim" && accountNotice && (
                             <div role="status" className="rounded-2xl border border-success/20 bg-success-tint p-4 text-sm text-success-text">
-                                <p className="font-medium">Akun client untuk {accountNotice.client} berhasil dibuat.</p>
+                                <p className="font-medium">
+                                    Akun {accountNotice.role} untuk {accountNotice.client} berhasil dibuat.
+                                </p>
                                 <p className="mt-1">
                                     Email: <strong>{accountNotice.email}</strong> · Password:{" "}
                                     <strong className="font-mono">{accountNotice.password}</strong>
@@ -1024,12 +1083,18 @@ export function DemoDashboard() {
                                                 <div className="min-w-0 flex-1">
                                                     <p className="truncate text-sm font-medium">{account.name}</p>
                                                     <p className="truncate text-xs text-muted-foreground">{account.email}</p>
+                                                    {(account.contactPerson || account.phone) && (
+                                                        <p className="truncate text-xs text-muted-foreground">
+                                                            Contact person: {account.contactPerson || "—"}
+                                                            {account.phone ? ` · ${account.phone}` : ""}
+                                                        </p>
+                                                    )}
                                                 </div>
                                                 <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
                                                     {clientName(account.clientId)}
                                                 </span>
                                                 <span className="min-w-28 text-right text-xs text-muted-foreground">
-                                                    Akun client
+                                                    {account.role ?? "Reviewer"}
                                                 </span>
                                             </div>
                                         ))}
@@ -1063,7 +1128,7 @@ function CreateForm({
 }: {
     mode: "client" | "plan" | "account";
     accounts: DemoAccount[];
-    onCreateAccount: (input: { clientId: string; name: string; email: string; password: string }) => void;
+    onCreateAccount: (input: Required<DemoAccount>) => void;
     clients: typeof demoData.clients;
     defaultClientId: string;
     onClose: () => void;
@@ -1093,6 +1158,9 @@ function CreateForm({
                 name: String(form.get("name")).trim(),
                 email,
                 password: String(form.get("password")),
+                role: String(form.get("role")) as ClientRole,
+                contactPerson: String(form.get("contactPerson")).trim(),
+                phone: String(form.get("phone")).trim(),
             });
             return;
         }
@@ -1282,6 +1350,31 @@ function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; de
                     />
                 </FormField>
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Contact person">
+                    <input
+                        key={`c-${clientId}`}
+                        name="contactPerson"
+                        required
+                        defaultValue={client?.contact}
+                        placeholder="Nama PIC yang bisa dihubungi"
+                        className="select"
+                    />
+                </FormField>
+                <FormField label="No. telepon / WhatsApp">
+                    <input name="phone" type="tel" placeholder="08xxxxxxxxxx" className="select" />
+                </FormField>
+            </div>
+            <FormField label="Role">
+                <select name="role" defaultValue="Reviewer" className="select">
+                    {CLIENT_ROLES.map((role) => (
+                        <option key={role}>{role}</option>
+                    ))}
+                </select>
+            </FormField>
+            <p className="text-xs text-muted-foreground">
+                Owner dan Reviewer bisa menyetujui dan meminta revisi. Viewer hanya bisa melihat.
+            </p>
             <FormField label="Password (minimal 8 karakter)">
                 <input name="password" required minLength={8} defaultValue={password} className="select font-mono" />
             </FormField>

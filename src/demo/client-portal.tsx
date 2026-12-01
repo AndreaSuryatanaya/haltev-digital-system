@@ -60,6 +60,9 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
     const openPlanItems = myItems.filter((item) => item.planId === openPlanId);
     const planTitle = (id: string) => plans.find((plan) => plan.id === id)?.title ?? "—";
 
+    const role = account.role ?? "Reviewer";
+    // Viewer hanya melihat; Owner dan Reviewer boleh menyetujui dan meminta revisi.
+    const canReview = role !== "Viewer";
     const clientLabel = clients.find((client) => client.id === account.clientId)?.name ?? "Client";
     const myNotifications = notifications.filter((n) => n.clientId === account.clientId);
     const unread = myNotifications.filter((n) => !n.read).length;
@@ -118,10 +121,12 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                 <button onClick={() => setOpenPlanId(plan.id)} className="text-xs font-medium text-primary hover:underline">
                     Lihat detail <ArrowRight size={13} className="ml-1 inline" />
                 </button>
-                {plan.status === "Menunggu review" && (
+                {canReview && plan.status === "Menunggu review" && (
                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(plan)} />
                 )}
-                {canRevise(plan.status, "Disetujui") && <RevisionForm onSubmit={(note) => revisePlan(plan, note)} />}
+                {canReview && canRevise(plan.status, "Disetujui") && (
+                    <RevisionForm onSubmit={(note) => revisePlan(plan, note)} />
+                )}
             </div>
             <RevisionNote note={plan.revisionNote} />
         </article>
@@ -147,12 +152,12 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             </p>
                         )}
                     </div>
-                    {item.status === "Menunggu review" ? (
+                    {canReview && item.status === "Menunggu review" ? (
                         <ApproveButton label="Setujui brief" onClick={() => approveItem(item)} />
                     ) : (
                         <span className="text-xs text-muted-foreground">{item.status}</span>
                     )}
-                    {canRevise(item.status, "Brief disetujui") && (
+                    {canReview && canRevise(item.status, "Brief disetujui") && (
                         <RevisionForm onSubmit={(note) => reviseItem(item, note)} />
                     )}
                     <RevisionNote note={item.revisionNote} />
@@ -207,7 +212,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                 </nav>
                 <div className="mt-auto pt-4">
                     <p className="truncate px-2 text-sm font-medium">{account.name}</p>
-                    <p className="px-2 text-xs text-muted-foreground">Client · {clientLabel}</p>
+                    <p className="px-2 text-xs text-muted-foreground">{role} · {clientLabel}</p>
                     <button
                         onClick={logout}
                         className="mt-2 flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-danger-text hover:bg-danger-tint"
@@ -303,10 +308,10 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                         {openPlan.period} · {openPlan.status}
                                     </p>
                                 </div>
-                                {openPlan.status === "Menunggu review" && (
+                                {canReview && openPlan.status === "Menunggu review" && (
                                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(openPlan)} />
                                 )}
-                                {canRevise(openPlan.status, "Disetujui") && (
+                                {canReview && canRevise(openPlan.status, "Disetujui") && (
                                     <RevisionForm
                                         key={openPlan.id}
                                         label="Ajukan revisi content plan"
@@ -345,6 +350,12 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             <h1 className="text-2xl font-semibold tracking-tight">
                                 {section === "Ringkasan" ? `Halo, ${account.name}` : section}
                             </h1>
+                            {!canReview && (
+                                <p className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground shadow-card">
+                                    Akun kamu berperan sebagai Viewer: bisa melihat semua konten, tetapi tidak bisa
+                                    menyetujui atau meminta revisi.
+                                </p>
+                            )}
                             {section === "Ringkasan" && (
                                 <>
                                     <div className="grid gap-4 sm:grid-cols-2">
