@@ -3,19 +3,38 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
+import {
+    ArrowLeft,
+    ArrowRight,
+    BarChart3,
+    Bell,
+    CalendarDays,
+    Check,
+    Eye,
+    LayoutDashboard,
+    ListChecks,
+    LogOut,
+} from "lucide-react";
 import logo from "@/assets/haltev.png";
 import { AssetGallery } from "@/demo/asset-gallery";
 import { DetailDialog, MetaAdsView, type DetailRecord } from "@/demo/dashboard";
 import demoData from "@/demo/data.json";
 import { ADMIN_SESSION_KEY, CLIENT_EMAIL_KEY } from "@/demo/session";
-import { useDemoStore, type DemoAccount, type DemoItem as Item, type DemoPlan as Plan } from "@/demo/store";
+import {
+    PREVIEW,
+    isPreviewItem,
+    useDemoStore,
+    type DemoAccount,
+    type DemoItem as Item,
+    type DemoPlan as Plan,
+} from "@/demo/store";
 
-type Section = "Ringkasan" | "Content Plan" | "Perlu Review" | "Meta Ads";
+type Section = "Ringkasan" | "Content Plan" | "Preview Content" | "Perlu Review" | "Meta Ads";
 
 const NAV: { name: Section; icon: typeof LayoutDashboard }[] = [
     { name: "Ringkasan", icon: LayoutDashboard },
     { name: "Content Plan", icon: CalendarDays },
+    { name: "Preview Content", icon: Eye },
     { name: "Perlu Review", icon: ListChecks },
     { name: "Meta Ads", icon: BarChart3 },
 ];
@@ -60,8 +79,14 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
             (!item.planId || myPlans.some((plan) => plan.id === item.planId)),
     );
     const pendingPlans = myPlans.filter((plan) => plan.status === "Menunggu review");
-    const pendingItems = myItems.filter((item) => item.status === "Menunggu review");
-    const pendingCount = pendingPlans.length + pendingItems.length;
+    const pendingItems = myItems.filter((item) => !isPreviewItem(item) && item.status === "Menunggu review");
+    // Preview baru terlihat setelah Haltev melengkapi dan mengirimnya.
+    const myPreviews = myItems
+        .filter((item) => isPreviewItem(item) && item.status !== PREVIEW.todo)
+        .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    const pendingPreviews = myPreviews.filter((item) => item.status === PREVIEW.waiting);
+    const preparing = myItems.filter((item) => item.status === PREVIEW.todo).length;
+    const pendingCount = pendingPlans.length + pendingItems.length + pendingPreviews.length;
     const openPlan = myPlans.find((plan) => plan.id === openPlanId);
     const openPlanItems = myItems.filter((item) => item.planId === openPlanId);
     const planTitle = (id: string) => plans.find((plan) => plan.id === id)?.title ?? "—";
@@ -94,8 +119,26 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
     };
     const approveItem = (item: Item) => {
         if (!canApprove) return;
-        setContentItems((current) => current.map((i) => (i.id === item.id ? { ...i, status: "Brief disetujui", revisionNote: undefined } : i)));
-        notify("Brief disetujui", `${account.name} menyetujui ${item.title}.`);
+        // Brief yang disetujui pindah ke Preview Content untuk dilengkapi Haltev.
+        setContentItems((current) =>
+            current.map((i) =>
+                i.id === item.id ? { ...i, phase: "preview" as const, status: PREVIEW.todo, revisionNote: undefined } : i,
+            ),
+        );
+        notify("Brief disetujui", `${account.name} menyetujui ${item.title}. Lengkapi asset dan caption di Preview Content.`);
+    };
+    const approvePreview = (item: Item) => {
+        if (!canApprove) return;
+        setContentItems((current) =>
+            current.map((i) => (i.id === item.id ? { ...i, status: PREVIEW.approved, revisionNote: undefined } : i)),
+        );
+        notify("Preview konten disetujui", `${account.name} menyetujui preview ${item.title}.`);
+    };
+    const revisePreview = (item: Item, note: string) => {
+        setContentItems((current) =>
+            current.map((i) => (i.id === item.id ? { ...i, status: PREVIEW.revision, revisionNote: note } : i)),
+        );
+        notify("Revisi preview konten diminta", `${item.title}: ${note}`);
     };
     const revisePlan = (plan: Plan, note: string) => {
         setPlans((current) =>
@@ -140,6 +183,53 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
         </article>
     );
 
+    const previewCard = (item: Item, index: number) => (
+        <article key={item.id} className="rounded-2xl border bg-card p-5 shadow-card">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <h3 className="text-lg font-semibold">
+                    {String(index + 1).padStart(2, "0")}. {item.format} – {fullDate(item.date)}
+                </h3>
+                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-medium">{item.status}</span>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+                {item.title} · {item.channel} · Jam {item.time} WIB
+            </p>
+            {item.goal && (
+                <p className="mt-3 whitespace-pre-wrap break-words text-sm">
+                    <strong className="text-primary">Goals Konten:</strong> {item.goal}
+                </p>
+            )}
+            {item.caption && (
+                <div className="mt-3 overflow-hidden rounded-xl border">
+                    <p className="bg-primary px-3 py-2 text-sm font-semibold text-white">Caption</p>
+                    <p className="whitespace-pre-wrap break-words bg-surface-2 p-3 text-sm">{item.caption}</p>
+                </div>
+            )}
+            {item.linkUrl && (
+                <p className="mt-3 break-all text-sm">
+                    <strong>Link Konten:</strong>{" "}
+                    {/^https?:\/\//i.test(item.linkUrl) ? (
+                        <a href={item.linkUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                            {item.linkUrl}
+                        </a>
+                    ) : (
+                        item.linkUrl
+                    )}
+                </p>
+            )}
+            <AssetGallery assets={item.assets} />
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+                {canApprove && item.status === PREVIEW.waiting && (
+                    <ApproveButton label="Setujui preview" onClick={() => approvePreview(item)} />
+                )}
+                {item.status === PREVIEW.waiting && (
+                    <RevisionForm label="Ajukan revisi preview" onSubmit={(note) => revisePreview(item, note)} />
+                )}
+            </div>
+            <RevisionNote note={item.revisionNote} />
+        </article>
+    );
+
     const itemList = (list: Item[], empty: string) => (
         <div className="divide-y rounded-2xl border bg-card shadow-card">
             {list.length === 0 && <p className="p-5 text-sm text-muted-foreground">{empty}</p>}
@@ -160,16 +250,25 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             </p>
                         )}
                     </div>
-                    {canApprove && item.status === "Menunggu review" ? (
+                    {canApprove && !isPreviewItem(item) && item.status === "Menunggu review" ? (
                         <ApproveButton label="Setujui brief" onClick={() => approveItem(item)} />
                     ) : (
-                        <span className="text-xs text-muted-foreground">{item.status}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {item.status === PREVIEW.todo ? "Brief disetujui · preview sedang disiapkan" : item.status}
+                        </span>
                     )}
-                    {canRevise(item.status, "Brief disetujui") && (
+                    {!isPreviewItem(item) && item.status === "Menunggu review" && (
                         <RevisionForm onSubmit={(note) => reviseItem(item, note)} />
                     )}
                     <RevisionNote note={item.revisionNote} />
-                    <AssetGallery assets={item.assets} />
+                    {item.assetsNeeded && (
+                        <p className="w-full text-xs text-muted-foreground">Aset yang dibutuhkan: {item.assetsNeeded}</p>
+                    )}
+                    {item.clientNote && (
+                        <p className="w-full whitespace-pre-wrap break-words rounded-xl border border-primary/30 p-3 text-xs">
+                            <strong>Catatan untuk {clientLabel}:</strong> {item.clientNote}
+                        </p>
+                    )}
                     <details className="w-full">
                         <summary className="cursor-pointer text-xs font-medium text-primary">Detail brief</summary>
                         <DataGrid
@@ -181,6 +280,8 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                 ["Format", item.format],
                                 ["Kategori", item.pillar],
                                 ["Deskripsi", item.description || "—"],
+                                ["Aset yang dibutuhkan", item.assetsNeeded || "—"],
+                                ["Catatan untuk client", item.clientNote || "—"],
                                 ["Platform", item.channel],
                                 ["Status", item.status],
                             ]}
@@ -402,6 +503,22 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                         Akun Meta Ads untuk {clientLabel} belum dihubungkan. Hubungi tim Haltev.
                                     </p>
                                 ))}
+                            {section === "Preview Content" && (
+                                <>
+                                    <p className="text-sm text-muted-foreground">
+                                        Preview konten dari Haltev berdasarkan brief yang sudah kamu setujui.
+                                        {preparing > 0 && ` ${preparing} konten sedang disiapkan.`}
+                                    </p>
+                                    {myPreviews.length ? (
+                                        <div className="grid gap-4">{myPreviews.map(previewCard)}</div>
+                                    ) : (
+                                        <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground shadow-card">
+                                            Belum ada preview yang dikirim. Preview muncul setelah Haltev melengkapi
+                                            konten yang sudah kamu setujui.
+                                        </p>
+                                    )}
+                                </>
+                            )}
                             {section === "Perlu Review" && (
                                 <>
                                     <h2 className="font-semibold">Content plan</h2>
@@ -414,6 +531,14 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                     )}
                                     <h2 className="font-semibold">Brief</h2>
                                     {itemList(pendingItems, "Tidak ada brief yang menunggu.")}
+                                    <h2 className="font-semibold">Preview konten</h2>
+                                    {pendingPreviews.length ? (
+                                        <div className="grid gap-4">{pendingPreviews.map(previewCard)}</div>
+                                    ) : (
+                                        <p className="text-sm text-muted-foreground">
+                                            Tidak ada preview yang menunggu.
+                                        </p>
+                                    )}
                                 </>
                             )}
                         </>
@@ -421,7 +546,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                     {detail && <DetailDialog record={detail} onClose={() => setDetail(null)} />}
                 </main>
             </div>
-            <nav className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-4 border-t bg-card md:hidden">
+            <nav className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t bg-card md:hidden">
                 {NAV.map(({ name, icon: Icon }) => (
                     <button
                         key={name}

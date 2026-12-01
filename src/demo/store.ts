@@ -10,7 +10,35 @@ const KEY = "haltev-demo-data-v1";
 const CHANGE = "haltev-demo-data-change";
 
 export type DemoPlan = (typeof demoData.plans)[number] & { revisionNote?: string; description?: string };
-export type DemoItem = (typeof demoData.items)[number] & { revisionNote?: string; assets?: Asset[]; description?: string };
+// Alur konten: fase "brief" (diajukan, menunggu persetujuan client) lalu, setelah disetujui, fase "preview"
+// (admin melengkapi asset dan caption, lalu client menyetujui atau meminta revisi).
+export type ItemPhase = "brief" | "preview";
+export const PREVIEW = {
+    todo: "Perlu dilengkapi",
+    waiting: "Preview menunggu review",
+    revision: "Preview revisi diminta",
+    approved: "Preview disetujui",
+} as const;
+export type DemoItem = (typeof demoData.items)[number] & {
+    revisionNote?: string;
+    assets?: Asset[];
+    description?: string;
+    phase?: ItemPhase;
+    assetsNeeded?: string;
+    clientNote?: string;
+    goal?: string;
+    caption?: string;
+    linkUrl?: string;
+};
+export const isPreviewItem = (item: DemoItem) => item.phase === "preview";
+
+// Data lama tanpa fase: "Brief disetujui" kini berarti "perlu dilengkapi" di Preview Content.
+function normalizeItem(item: DemoItem): DemoItem {
+    if (item.phase) return item;
+    if (item.status === "Brief disetujui") return { ...item, phase: "preview", status: PREVIEW.todo };
+    if (item.status === "Produksi" || item.status === "Tayang") return { ...item, phase: "preview" };
+    return { ...item, phase: "brief" };
+}
 
 export const CLIENT_ROLES = ["Owner", "Staf"] as const;
 export type ClientRole = (typeof CLIENT_ROLES)[number];
@@ -33,7 +61,7 @@ const seed = {
     ] as DemoAccount[],
     clients: demoData.clients,
     plans: demoData.plans as DemoPlan[],
-    items: demoData.items as DemoItem[],
+    items: (demoData.items as DemoItem[]).map(normalizeItem),
     notifications: demoData.notifications,
 };
 type DemoState = typeof seed;
@@ -50,6 +78,7 @@ function read(): DemoState {
             cached = {
                 ...seed,
                 ...stored,
+                items: (stored.items ?? seed.items).map(normalizeItem),
                 accounts: (stored.accounts ?? seed.accounts).map((account) => ({
                     ...account,
                     role: CLIENT_ROLES.find((role) => role === account.role) ?? (account.email === CLIENT_ACCOUNT.email ? "Owner" : "Staf"),

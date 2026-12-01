@@ -2,12 +2,10 @@
 
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { AssetGallery } from "@/demo/asset-gallery";
 import { ConfirmDelete } from "@/demo/confirm-delete";
-import { ASSET_MAX_MB, ASSET_TYPES, deleteAsset, saveAssets, type Asset } from "@/demo/assets";
 import type { DemoItem as Item, DemoPlan as Plan } from "@/demo/store";
 
-export type Submission = Pick<Item, "date" | "time" | "title" | "format" | "pillar" | "channel" | "description">;
+export type Submission = Pick<Item, "date" | "time" | "title" | "format" | "pillar" | "channel" | "description" | "assetsNeeded" | "clientNote">;
 
 const FORMATS = ["Carousel", "Reels", "Static", "Story"];
 const CHANNELS = ["Instagram", "TikTok", "Facebook", "Instagram · TikTok", "Instagram · Facebook"];
@@ -23,7 +21,7 @@ export function PlanView({
     items,
     onSubmit,
     onUpdate,
-    onAssets,
+    movedCount,
     onDeleteItem,
     onSend,
     onClose,
@@ -32,9 +30,9 @@ export function PlanView({
     plan: Plan;
     clientName: string;
     items: Item[];
-    onSubmit: (input: Submission, assets: Asset[]) => void;
-    onUpdate: (id: string, input: Submission, assets: Asset[]) => void;
-    onAssets: (id: string, assets: Asset[]) => void;
+    onSubmit: (input: Submission) => void;
+    onUpdate: (id: string, input: Submission) => void;
+    movedCount: number;
     onDeleteItem: (id: string) => void;
     onSend: () => void;
     onClose: () => void;
@@ -43,24 +41,9 @@ export function PlanView({
     const [date, setDate] = useState(() => items.find((item) => item.id === initialEditId)?.date ?? plan.periodStart);
     const [added, setAdded] = useState("");
     const [editing, setEditing] = useState<Item | null>(() => items.find((item) => item.id === initialEditId) ?? null);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
     const sorted = [...items].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 
-    async function store(files: File[]) {
-        setError("");
-        setSaving(true);
-        try {
-            return await saveAssets(files);
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "File gagal disimpan.");
-            return null;
-        } finally {
-            setSaving(false);
-        }
-    }
-
-    async function submit(event: React.FormEvent<HTMLFormElement>) {
+    function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
@@ -78,21 +61,20 @@ export function PlanView({
             format: String(form.get("format")),
             pillar: String(form.get("pillar")).trim(),
             description: String(form.get("description")).trim(),
+            assetsNeeded: String(form.get("assetsNeeded")).trim(),
+            clientNote: String(form.get("clientNote")).trim(),
             channel: String(form.get("channel")),
         };
-        const assets = await store(
-            form.getAll("assets").filter((file): file is File => file instanceof File && file.size > 0),
-        );
-        if (!assets) return;
-        (formElement.elements.namedItem("assets") as HTMLInputElement).value = "";
-        (formElement.elements.namedItem("description") as HTMLTextAreaElement).value = "";
         if (editing) {
-            onUpdate(editing.id, input, assets);
+            onUpdate(editing.id, input);
             setAdded(`“${title}” disimpan.`);
             setEditing(null);
             return;
         }
-        onSubmit(input, assets);
+        onSubmit(input);
+        (formElement.elements.namedItem("description") as HTMLTextAreaElement).value = "";
+        (formElement.elements.namedItem("assetsNeeded") as HTMLInputElement).value = "";
+        (formElement.elements.namedItem("clientNote") as HTMLTextAreaElement).value = "";
         setAdded(`“${title}” ditambahkan.`);
         // Tanggal, format, dan platform dipertahankan agar pengisian sebulan lebih cepat.
         titleInput.value = "";
@@ -183,30 +165,29 @@ export function PlanView({
                             name="description"
                             rows={4}
                             defaultValue={editing?.description}
-                            placeholder="Konsep, caption, atau arahan untuk konten ini"
+                            placeholder="Visual, konsep, atau arahan untuk konten ini"
                             className="select h-auto py-2"
                         />
                     </label>
                     <label className="block space-y-1.5">
-                        <span className="text-sm font-medium">
-                            {editing ? "Tambah asset" : "Upload asset"} (opsional)
-                        </span>
+                        <span className="text-sm font-medium">Aset yang dibutuhkan</span>
                         <input
-                            name="assets"
-                            type="file"
-                            multiple
-                            accept={ASSET_TYPES.join(",")}
+                            name="assetsNeeded"
+                            defaultValue={editing?.assetsNeeded}
+                            placeholder="Contoh: In-house, tanpa foto"
+                            className="select"
+                        />
+                    </label>
+                    <label className="block space-y-1.5">
+                        <span className="text-sm font-medium">Catatan untuk client</span>
+                        <textarea
+                            name="clientNote"
+                            rows={3}
+                            defaultValue={editing?.clientNote}
+                            placeholder="Catatan atau pertimbangan yang perlu client ketahui"
                             className="select h-auto py-2"
                         />
-                        <span className="block text-xs text-muted-foreground">
-                            Gambar atau video, maksimal {ASSET_MAX_MB} MB per file.
-                        </span>
                     </label>
-                    {error && (
-                        <p role="alert" className="rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger-text">
-                            {error}
-                        </p>
-                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p role="status" className="text-xs text-success-text">
                             {added}
@@ -222,7 +203,6 @@ export function PlanView({
                         )}
                         <button
                             type="submit"
-                            disabled={saving}
                             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover"
                         >
                             {editing ? "Simpan perubahan" : "Tambah pengajuan"}
@@ -231,8 +211,13 @@ export function PlanView({
                 </form>
 
                 <h3 className="mt-5 text-sm font-semibold">
-                    Konten di plan ini ({sorted.length} dari target {plan.count})
+                    Brief di plan ini ({sorted.length + movedCount} dari target {plan.count})
                 </h3>
+                {movedCount > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        {movedCount} brief sudah disetujui dan pindah ke menu Preview Content.
+                    </p>
+                )}
                 {sorted.length ? (
                     <ul className="mt-2 divide-y">
                         {sorted.map((item) => (
@@ -251,36 +236,18 @@ export function PlanView({
                                             {item.description}
                                         </p>
                                     )}
-                                    <AssetGallery
-                                        assets={item.assets}
-                                        onRemove={(asset) => {
-                                            onAssets(item.id, (item.assets ?? []).filter((a) => a.id !== asset.id));
-                                            void deleteAsset(asset.id);
-                                        }}
-                                    />
-                                    <label className="mt-2 inline-block cursor-pointer text-xs font-medium text-primary underline">
-                                        {saving ? "Menyimpan…" : "Upload asset"}
-                                        <input
-                                            type="file"
-                                            multiple
-                                            disabled={saving}
-                                            accept={ASSET_TYPES.join(",")}
-                                            aria-label={`Upload asset untuk ${item.title}`}
-                                            className="sr-only"
-                                            onChange={async (event) => {
-                                                const input = event.target;
-                                                const added = await store([...(input.files ?? [])]);
-                                                input.value = "";
-                                                if (added?.length) onAssets(item.id, [...(item.assets ?? []), ...added]);
-                                            }}
-                                        />
-                                    </label>
+                                    {item.assetsNeeded && (
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            Aset yang dibutuhkan: {item.assetsNeeded}
+                                        </p>
+                                    )}
+                                    {item.clientNote && (
+                                        <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                                            Catatan untuk client: {item.clientNote}
+                                        </p>
+                                    )}
                                     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                        {["Produksi", "Tayang"].includes(item.status) ? (
-                                            <span className="text-xs text-muted-foreground">
-                                                Terkunci: sudah {item.status.toLowerCase()}
-                                            </span>
-                                        ) : (
+                                        {
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -293,10 +260,10 @@ export function PlanView({
                                             >
                                                 Edit brief
                                             </button>
-                                        )}
+                                        }
                                         <ConfirmDelete
                                             message={
-                                                item.status === "Menunggu review" || item.status === "Brief disetujui"
+                                                item.status === "Menunggu review"
                                                     ? "Hapus brief ini? Client sudah melihatnya."
                                                     : "Hapus brief ini?"
                                             }

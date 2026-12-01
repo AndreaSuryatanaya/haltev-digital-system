@@ -12,6 +12,7 @@ import {
     Bell,
     CalendarDays,
     Check,
+    Eye,
     ChevronDown,
     Command,
     FileText,
@@ -34,13 +35,24 @@ import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_ACCOUNT, ADMIN_SESSION_KEY } from "@/demo/session";
 import { deleteAsset, type Asset } from "@/demo/assets";
 import { ConfirmDelete } from "@/demo/confirm-delete";
-import { CLIENT_ROLES, useDemoStore, type ClientRole, type DemoAccount, type DemoItem, type DemoPlan } from "@/demo/store";
+import { PreviewAdmin, type PreviewPatch } from "@/demo/preview-admin";
+import {
+    CLIENT_ROLES,
+    PREVIEW,
+    isPreviewItem,
+    useDemoStore,
+    type ClientRole,
+    type DemoAccount,
+    type DemoItem,
+    type DemoPlan,
+} from "@/demo/store";
 
-type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Pengaturan";
+type Section = "Ringkasan" | "Client" | "Content Plan" | "Preview Content" | "Meta Ads" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
     { name: "Ringkasan", icon: LayoutDashboard },
     { name: "Client", icon: Users },
     { name: "Content Plan", icon: CalendarDays },
+    { name: "Preview Content", icon: Eye },
     { name: "Meta Ads", icon: BarChart3 },
     { name: "Pengaturan", icon: Settings2 },
 ];
@@ -49,6 +61,10 @@ const statusTone: Record<string, string> = {
     "Brief disetujui": "bg-success-tint text-success-text",
     Disetujui: "bg-success-tint text-success-text",
     "Revisi diminta": "bg-warning-tint text-warning-text",
+    [PREVIEW.todo]: "bg-surface-2 text-muted-foreground",
+    [PREVIEW.waiting]: "bg-warning-tint text-warning-text",
+    [PREVIEW.revision]: "bg-warning-tint text-warning-text",
+    [PREVIEW.approved]: "bg-success-tint text-success-text",
     Produksi: "bg-info-tint text-info-text",
     Tayang: "bg-neutral-tint text-neutral-text",
     Draft: "bg-surface-2 text-muted-foreground",
@@ -113,12 +129,16 @@ export function DemoDashboard() {
             (clientId === "all" || item.clientId === clientId) &&
             `${item.title} ${clientName(item.clientId)} ${item.pillar}`.toLowerCase().includes(query.toLowerCase()),
     );
+    const previewItems = items.filter(isPreviewItem);
+    const previewTodo = contentItems.filter(
+        (item) => isPreviewItem(item) && (item.status === PREVIEW.todo || item.status === PREVIEW.revision),
+    ).length;
     const filterFields = [
         { key: "status", label: "Status" },
         { key: "format", label: "Format" },
         { key: "channel", label: "Platform" },
     ] as const;
-    const listItems = items.filter((item) => filterFields.every(({ key }) => !contentFilter[key] || item[key] === contentFilter[key]));
+    const listItems = items.filter((item) => !isPreviewItem(item)).filter((item) => filterFields.every(({ key }) => !contentFilter[key] || item[key] === contentFilter[key]));
     const activeFilters = filterFields.filter(({ key }) => contentFilter[key]).length + (clientId === "all" ? 0 : 1);
     const clientPlan = (id: string) =>
         plans.find((plan) => plan.clientId === id && plan.status !== "Draft") ??
@@ -346,16 +366,21 @@ export function DemoDashboard() {
                 { label: "Format", value: item.format },
                 { label: "Kategori", value: item.pillar },
                 ...(item.description ? [{ label: "Deskripsi", value: item.description }] : []),
+                ...(item.assetsNeeded ? [{ label: "Aset yang dibutuhkan", value: item.assetsNeeded }] : []),
+                ...(item.clientNote ? [{ label: "Catatan untuk client", value: item.clientNote }] : []),
+                ...(item.goal ? [{ label: "Goals konten", value: item.goal }] : []),
+                ...(item.caption ? [{ label: "Caption", value: item.caption }] : []),
+                ...(item.linkUrl ? [{ label: "Link konten", value: item.linkUrl }] : []),
                 { label: "Platform", value: item.channel },
                 { label: "Status", value: item.status },
                 ...(item.revisionNote ? [{ label: "Catatan revisi", value: item.revisionNote }] : []),
             ],
         });
     const openPlan = plans.find((plan) => plan.id === openPlanId);
-    const addContent = (plan: (typeof demoData.plans)[number], input: Submission, assets: Asset[]) => {
+    const addContent = (plan: (typeof demoData.plans)[number], input: Submission) => {
         const id = `content-${Date.now()}`;
         setContentItems((current) =>
-            [...current, { id, clientId: plan.clientId, planId: plan.id, status: "Menunggu review", ...input, assets }].sort(
+            [...current, { id, clientId: plan.clientId, planId: plan.id, status: "Menunggu review", phase: "brief" as const, ...input }].sort(
                 (x, y) => x.date.localeCompare(y.date),
             ),
         );
@@ -403,7 +428,7 @@ export function DemoDashboard() {
             ...current,
         ]);
     };
-    const updateContent = (itemId: string, input: Submission, assets: Asset[]) => {
+    const updateContent = (itemId: string, input: Submission) => {
         const item = contentItems.find((i) => i.id === itemId);
         if (!item) return;
         setContentItems((current) =>
@@ -413,7 +438,6 @@ export function DemoDashboard() {
                         ? {
                               ...i,
                               ...input,
-                              assets: [...(i.assets ?? []), ...assets],
                               status: i.status === "Draft" ? "Draft" : "Menunggu review",
                               revisionNote: undefined,
                           }
@@ -424,30 +448,20 @@ export function DemoDashboard() {
         if (visibleToClient(item))
             notifyClient(item.clientId, "Brief diperbarui", `${input.title} menunggu persetujuan kamu.`);
     };
-    // Asset berubah berarti konten berubah: brief yang sudah disetujui harus ditinjau ulang.
-    const setItemAssets = (itemId: string, assets: Asset[]) => {
+    // Preview Content: admin melengkapi goals, caption, link, dan asset, lalu mengirimnya ke client.
+    const savePreview = (itemId: string, patch: PreviewPatch, assets: Asset[]) =>
+        setContentItems((current) =>
+            current.map((i) => (i.id === itemId ? { ...i, ...patch, assets: [...(i.assets ?? []), ...assets] } : i)),
+        );
+    const setPreviewAssets = (itemId: string, assets: Asset[]) =>
+        setContentItems((current) => current.map((i) => (i.id === itemId ? { ...i, assets } : i)));
+    const sendPreview = (itemId: string) => {
         const item = contentItems.find((i) => i.id === itemId);
         if (!item) return;
-        const added = assets.length > (item.assets?.length ?? 0);
         setContentItems((current) =>
-            current.map((i) =>
-                i.id === itemId
-                    ? { ...i, assets, status: i.status === "Brief disetujui" ? "Menunggu review" : i.status }
-                    : i,
-            ),
+            current.map((i) => (i.id === itemId ? { ...i, status: PREVIEW.waiting, revisionNote: undefined } : i)),
         );
-        if (added && visibleToClient(item))
-            setNotifications((current) => [
-                {
-                    id: `notice-client-asset-${Date.now()}`,
-                    clientId: item.clientId,
-                    title: "Asset baru untuk direview",
-                    description: `${item.title} sudah dilengkapi asset.`,
-                    time: "Baru saja",
-                    read: false,
-                },
-                ...current,
-            ]);
+        notifyClient(item.clientId, "Preview konten siap direview", `${item.title} menunggu persetujuan kamu.`);
     };
     const logout = () => {
         localStorage.removeItem(ADMIN_SESSION_KEY);
@@ -510,6 +524,11 @@ export function DemoDashboard() {
                             >
                                 <Icon size={18} strokeWidth={1.8} />
                                 {name}
+                                {name === "Preview Content" && previewTodo > 0 && (
+                                    <span className="ml-auto rounded-full bg-danger px-2 py-0.5 text-[11px] font-medium text-white">
+                                        {previewTodo}
+                                    </span>
+                                )}
                             </button>
                         ))}
                     </nav>
@@ -735,10 +754,10 @@ export function DemoDashboard() {
                             initialEditId={editItemId}
                             plan={openPlan}
                             clientName={clientName(openPlan.clientId)}
-                            items={contentItems.filter((item) => item.planId === openPlan.id)}
-                            onSubmit={(input, assets) => addContent(openPlan, input, assets)}
+                            items={contentItems.filter((item) => item.planId === openPlan.id && !isPreviewItem(item))}
+                            movedCount={contentItems.filter((item) => item.planId === openPlan.id && isPreviewItem(item)).length}
+                            onSubmit={(input) => addContent(openPlan, input)}
                                 onUpdate={updateContent}
-                                onAssets={setItemAssets}
                                 onDeleteItem={deleteItem}
                                 onSend={() => sendPlan(openPlan)}
                             onClose={() => {
@@ -756,7 +775,9 @@ export function DemoDashboard() {
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     {section === "Ringkasan"
                                         ? "Ini yang sedang terjadi di workspace kamu."
-                                        : `Kelola ${section.toLowerCase()} di workspace Haltev Studio.`}
+                                        : section === "Preview Content"
+                                          ? "Lengkapi asset dan caption konten yang sudah disetujui, lalu kirim ke client."
+                                          : `Kelola ${section.toLowerCase()} di workspace Haltev Studio.`}
                                 </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -773,6 +794,7 @@ export function DemoDashboard() {
                                         </option>
                                     ))}
                                 </select>
+                                {section !== "Preview Content" && (
                                 <button
                                     onClick={() => setCreateDialog(section === "Client" ? "client" : "plan")}
                                     className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white hover:bg-primary-hover"
@@ -783,6 +805,7 @@ export function DemoDashboard() {
                                     </span>
                                     <span className="sm:hidden">Tambah</span>
                                 </button>
+                                )}
                                 {section === "Client" && (
                                     <button
                                         onClick={() => setCreateDialog("account")}
@@ -1178,7 +1201,7 @@ export function DemoDashboard() {
                                                     className="select h-9 w-auto"
                                                 >
                                                     <option value="">Semua</option>
-                                                    {[...new Set(contentItems.map((item) => item[key]))].sort().map((option) => (
+                                                    {[...new Set(contentItems.filter((item) => !isPreviewItem(item)).map((item) => item[key]))].sort().map((option) => (
                                                         <option key={option}>{option}</option>
                                                     ))}
                                                 </select>
@@ -1220,6 +1243,17 @@ export function DemoDashboard() {
                                     </div>
                                 )}
                             </section>
+                        )}
+                        {section === "Preview Content" && (
+                            <PreviewAdmin
+                                items={previewItems}
+                                clientName={clientName}
+                                statusClass={(status) => statusTone[status] ?? "bg-surface-2"}
+                                onSave={savePreview}
+                                onAssets={setPreviewAssets}
+                                onSend={sendPreview}
+                                onDelete={deleteItem}
+                            />
                         )}
                         {section === "Meta Ads" && <MetaAdsView ads={demoData.metaAds} onShowDetails={showDetails} />}
                         {section === "Pengaturan" && (
