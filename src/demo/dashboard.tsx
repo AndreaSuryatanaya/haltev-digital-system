@@ -36,13 +36,12 @@ import { deleteAsset, type Asset } from "@/demo/assets";
 import { ConfirmDelete } from "@/demo/confirm-delete";
 import { CLIENT_ROLES, useDemoStore, type ClientRole, type DemoAccount, type DemoItem, type DemoPlan } from "@/demo/store";
 
-type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
+type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
     { name: "Ringkasan", icon: LayoutDashboard },
     { name: "Client", icon: Users },
     { name: "Content Plan", icon: CalendarDays },
     { name: "Meta Ads", icon: BarChart3 },
-    { name: "Tim", icon: Users },
     { name: "Pengaturan", icon: Settings2 },
 ];
 const statusTone: Record<string, string> = {
@@ -92,6 +91,8 @@ export function DemoDashboard() {
         role: ClientRole;
     } | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const [presetClient, setPresetClient] = useState<string | null>(null);
+    const [editItemId, setEditItemId] = useState<string | null>(null);
     const [editing, setEditing] = useState<{ mode: "client" | "plan" | "account"; id: string } | null>(null);
     const [contentFilterOpen, setContentFilterOpen] = useState(false);
     const [contentFilter, setContentFilter] = useState({ status: "", format: "", channel: "" });
@@ -105,7 +106,7 @@ export function DemoDashboard() {
     }, [router]);
     useEffect(() => {
         window.scrollTo(0, 0);
-    }, [createDialog, editing, openPlanId]);
+    }, [createDialog, editing, openPlanId, editItemId]);
     const clientName = (id: string) => clients.find((client) => client.id === id)?.name ?? "Client";
     const items = contentItems.filter(
         (item) =>
@@ -150,6 +151,8 @@ export function DemoDashboard() {
         setCreateDialog(null);
         setEditing(null);
         setOpenPlanId(null);
+        setEditItemId(null);
+        setPresetClient(null);
         setAccountNotice(null);
     };
     const addAccount = (input: Required<DemoAccount>) => {
@@ -160,8 +163,9 @@ export function DemoDashboard() {
             client: clientName(input.clientId),
             role: input.role,
         });
-        setSection("Tim");
+        setSection("Client");
         setCreateDialog(null);
+        setPresetClient(null);
     };
     const addClient = (input: { name: string; category: string; contact: string; email: string }) => {
         const id = `client-${Date.now()}`;
@@ -217,6 +221,13 @@ export function DemoDashboard() {
             },
             ...current,
         ]);
+    };
+    // Client baru melihat brief setelah plan-nya dikirim dan briefnya bukan Draft.
+    const visibleToClient = (item: DemoItem) =>
+        item.status !== "Draft" && plans.find((plan) => plan.id === item.planId)?.status !== "Draft";
+    const editBrief = (item: DemoItem) => {
+        setEditItemId(item.id);
+        setOpenPlanId(item.planId);
     };
     const notifyClient = (target: string, title: string, description: string) =>
         setNotifications((current) => [
@@ -285,7 +296,7 @@ export function DemoDashboard() {
         if (!item) return;
         dropAssets([item]);
         setContentItems((current) => current.filter((i) => i.id !== id));
-        if (item.status !== "Draft") notifyClient(item.clientId, "Brief dihapus", `${item.title} dihapus oleh Haltev.`);
+        if (visibleToClient(item)) notifyClient(item.clientId, "Brief dihapus", `${item.title} dihapus oleh Haltev.`);
     };
     const updateAccount = (email: string, input: Required<DemoAccount>) => {
         const old = accounts.find((account) => account.email === email);
@@ -356,14 +367,18 @@ export function DemoDashboard() {
                 time: "Baru saja",
                 read: false,
             },
-            {
-                id: `notice-client-${id}`,
-                clientId: plan.clientId,
-                title: "Brief baru dari Haltev",
-                description: `${input.title} menunggu persetujuan kamu.`,
-                time: "Baru saja",
-                read: false,
-            },
+            ...(plan.status === "Draft"
+                ? []
+                : [
+                      {
+                          id: `notice-client-${id}`,
+                          clientId: plan.clientId,
+                          title: "Brief baru dari Haltev",
+                          description: `${input.title} menunggu persetujuan kamu.`,
+                          time: "Baru saja",
+                          read: false,
+                      },
+                  ]),
             ...current,
         ]);
     };
@@ -406,7 +421,7 @@ export function DemoDashboard() {
                 )
                 .sort((x, y) => x.date.localeCompare(y.date)),
         );
-        if (item.status !== "Draft")
+        if (visibleToClient(item))
             notifyClient(item.clientId, "Brief diperbarui", `${input.title} menunggu persetujuan kamu.`);
     };
     // Asset berubah berarti konten berubah: brief yang sudah disetujui harus ditinjau ulang.
@@ -421,7 +436,7 @@ export function DemoDashboard() {
                     : i,
             ),
         );
-        if (added)
+        if (added && visibleToClient(item))
             setNotifications((current) => [
                 {
                     id: `notice-client-asset-${Date.now()}`,
@@ -703,10 +718,11 @@ export function DemoDashboard() {
                             mode={formMode}
                             initial={editRecord}
                             clients={clients}
-                            defaultClientId={clientId === "all" ? (clients[0]?.id ?? "") : clientId}
+                            defaultClientId={presetClient ?? (clientId === "all" ? (clients[0]?.id ?? "") : clientId)}
                             onClose={() => {
                                 setCreateDialog(null);
                                 setEditing(null);
+                                setPresetClient(null);
                             }}
                             accounts={accounts.filter((account) => account.email !== editing?.id || !editRecord)}
                             onCreateAccount={editRecord ? (input) => updateAccount(editing!.id, input) : addAccount}
@@ -715,7 +731,8 @@ export function DemoDashboard() {
                         />
                     ) : openPlan ? (
                         <PlanView
-                            key={openPlan.id}
+                            key={`${openPlan.id}-${editItemId ?? ""}`}
+                            initialEditId={editItemId}
                             plan={openPlan}
                             clientName={clientName(openPlan.clientId)}
                             items={contentItems.filter((item) => item.planId === openPlan.id)}
@@ -724,7 +741,10 @@ export function DemoDashboard() {
                                 onAssets={setItemAssets}
                                 onDeleteItem={deleteItem}
                                 onSend={() => sendPlan(openPlan)}
-                            onClose={() => setOpenPlanId(null)}
+                            onClose={() => {
+                                    setOpenPlanId(null);
+                                    setEditItemId(null);
+                                }}
                         />
                     ) : (
                         <>
@@ -754,15 +774,25 @@ export function DemoDashboard() {
                                     ))}
                                 </select>
                                 <button
-                                    onClick={() => setCreateDialog(section === "Client" ? "client" : section === "Tim" ? "account" : "plan")}
+                                    onClick={() => setCreateDialog(section === "Client" ? "client" : "plan")}
                                     className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white hover:bg-primary-hover"
                                 >
                                     <Plus size={16} />
                                     <span className="hidden sm:inline">
-                                        {section === "Client" ? "Tambah client" : section === "Tim" ? "Tambah akun client" : "Buat content plan"}
+                                        {section === "Client" ? "Tambah client" : "Buat content plan"}
                                     </span>
                                     <span className="sm:hidden">Tambah</span>
                                 </button>
+                                {section === "Client" && (
+                                    <button
+                                        onClick={() => setCreateDialog("account")}
+                                        className="inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-3.5 text-sm font-medium hover:bg-surface-2"
+                                    >
+                                        <Plus size={16} />
+                                        <span className="hidden sm:inline">Tambah akun client</span>
+                                        <span className="sm:hidden">Akun</span>
+                                    </button>
+                                )}
                             </div>
                         </div>
                         {section === "Ringkasan" && (
@@ -911,6 +941,7 @@ export function DemoDashboard() {
                             </>
                         )}
                         {section === "Client" && (
+                            <>
                             <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
                                 {clients
                                     .filter(
@@ -934,6 +965,15 @@ export function DemoDashboard() {
                                                 >
                                                     Edit
                                                 </button>
+                                                <button
+                                                    onClick={() => {
+                                                        setPresetClient(client.id);
+                                                        setCreateDialog("account");
+                                                    }}
+                                                    className="text-xs font-medium text-primary hover:underline"
+                                                >
+                                                    Tambah akun
+                                                </button>
                                                 <ConfirmDelete
                                                     message={`Hapus ${client.name} beserta ${plans.filter((p) => p.clientId === client.id).length} plan, ${contentItems.filter((i) => i.clientId === client.id).length} konten, dan akun login-nya?`}
                                                     onConfirm={() => deleteClient(client.id)}
@@ -942,6 +982,80 @@ export function DemoDashboard() {
                                         </div>
                                     ))}
                             </section>
+                            {accountNotice && (
+                            <div role="status" className="rounded-2xl border border-success/20 bg-success-tint p-4 text-sm text-success-text">
+                                <p className="font-medium">
+                                    Akun {accountNotice.role} untuk {accountNotice.client} berhasil dibuat.
+                                </p>
+                                <p className="mt-1">
+                                    Email: <strong>{accountNotice.email}</strong> · Password:{" "}
+                                    <strong className="font-mono">{accountNotice.password}</strong>
+                                </p>
+                                <p className="mt-1 text-xs">Salin sekarang; password tidak ditampilkan lagi.</p>
+                            </div>
+                            )}
+                            <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
+                                <div className="border-b px-5 py-4">
+                                    <h2 className="font-semibold">Akun client</h2>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Akun login yang dipakai client untuk mereview konten.
+                                    </p>
+                                </div>
+                                <div className="divide-y">
+                                    {accounts
+                                        .filter(
+                                            (account) =>
+                                                (clientId === "all" || account.clientId === clientId) &&
+                                                `${account.name} ${account.email} ${clientName(account.clientId)}`
+                                                    .toLowerCase()
+                                                    .includes(query.toLowerCase()),
+                                        )
+                                        .map((account) => (
+                                            <div key={account.email} className="flex flex-wrap items-center gap-3 px-5 py-4">
+                                                <span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
+                                                    {account.name
+                                                        .split(" ")
+                                                        .map((word) => word[0])
+                                                        .slice(0, 2)
+                                                        .join("")
+                                                        .toUpperCase()}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-medium">{account.name}</p>
+                                                    <p className="truncate text-xs text-muted-foreground">{account.email}</p>
+                                                    {(account.contactPerson || account.phone) && (
+                                                        <p className="truncate text-xs text-muted-foreground">
+                                                            Contact person: {account.contactPerson || "—"}
+                                                            {account.phone ? ` · ${account.phone}` : ""}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
+                                                    {clientName(account.clientId)}
+                                                </span>
+                                                <span className="min-w-16 text-right text-xs text-muted-foreground">
+                                                    {account.role ?? "Staf"}
+                                                </span>
+                                                <span className="flex items-center gap-3">
+                                                    <button
+                                                        onClick={() => setEditing({ mode: "account", id: account.email })}
+                                                        className="text-xs font-medium text-primary hover:underline"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <ConfirmDelete
+                                                        message="Hapus akun ini? Pengguna tidak bisa masuk lagi."
+                                                        onConfirm={() => deleteAccount(account.email)}
+                                                    />
+                                                </span>
+                                            </div>
+                                        ))}
+                                    {accounts.length === 0 && (
+                                        <p className="p-5 text-sm text-muted-foreground">Belum ada akun client.</p>
+                                    )}
+                                </div>
+                            </section>
+                            </>
                         )}
                         {section === "Content Plan" && (
                             <section>
@@ -1088,6 +1202,7 @@ export function DemoDashboard() {
                                             item={item}
                                             client={clientName(item.clientId)}
                                             onDetails={() => showItemDetails(item)}
+                                            onEdit={plans.some((plan) => plan.id === item.planId) ? () => editBrief(item) : undefined}
                                         />
                                     ))}
                                 </div>
@@ -1135,113 +1250,6 @@ export function DemoDashboard() {
                                 </div>
                                 <div className="mt-6 flex items-center gap-2 rounded-xl border border-success/20 bg-success-tint p-4 text-sm text-success-text">
                                     <Check size={17} /> Pengaturan workspace
-                                </div>
-                            </section>
-                        )}
-                        {section === "Tim" && accountNotice && (
-                            <div role="status" className="rounded-2xl border border-success/20 bg-success-tint p-4 text-sm text-success-text">
-                                <p className="font-medium">
-                                    Akun {accountNotice.role} untuk {accountNotice.client} berhasil dibuat.
-                                </p>
-                                <p className="mt-1">
-                                    Email: <strong>{accountNotice.email}</strong> · Password:{" "}
-                                    <strong className="font-mono">{accountNotice.password}</strong>
-                                </p>
-                                <p className="mt-1 text-xs">Salin sekarang; password tidak ditampilkan lagi.</p>
-                            </div>
-                        )}
-                        {section === "Tim" && (
-                            <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
-                                <div className="border-b px-5 py-4">
-                                    <h2 className="font-semibold">Anggota workspace</h2>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        Orang-orang yang bekerja di Haltev Studio
-                                    </p>
-                                </div>
-                                <div className="divide-y">
-                                    {demoData.team
-                                        .filter((person) =>
-                                            `${person.name} ${person.email} ${person.client}`
-                                                .toLowerCase()
-                                                .includes(query.toLowerCase()),
-                                        )
-                                        .map((person) => (
-                                            <button
-                                                key={person.email}
-                                                onClick={() =>
-                                                    showDetails({
-                                                        title: person.name,
-                                                        subtitle: person.role,
-                                                        rows: [
-                                                            { label: "Email", value: person.email },
-                                                            { label: "Role", value: person.role },
-                                                            { label: "Client", value: person.client },
-                                                        ],
-                                                    })
-                                                }
-                                                className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-surface-2"
-                                            >
-                                                <span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
-                                                    {person.initials}
-                                                </span>
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="truncate text-sm font-medium">{person.name}</p>
-                                                    <p className="truncate text-xs text-muted-foreground">{person.email}</p>
-                                                </div>
-                                                <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
-                                                    {person.client}
-                                                </span>
-                                                <span className="min-w-28 text-right text-xs text-muted-foreground">
-                                                    {person.role}
-                                                </span>
-                                            </button>
-                                        ))}
-                                    {accounts
-                                        .filter((account) =>
-                                            `${account.name} ${account.email} ${clientName(account.clientId)}`
-                                                .toLowerCase()
-                                                .includes(query.toLowerCase()),
-                                        )
-                                        .map((account) => (
-                                            <div key={account.email} className="flex flex-wrap items-center gap-3 px-5 py-4">
-                                                <span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
-                                                    {account.name
-                                                        .split(" ")
-                                                        .map((word) => word[0])
-                                                        .slice(0, 2)
-                                                        .join("")
-                                                        .toUpperCase()}
-                                                </span>
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="truncate text-sm font-medium">{account.name}</p>
-                                                    <p className="truncate text-xs text-muted-foreground">{account.email}</p>
-                                                    {(account.contactPerson || account.phone) && (
-                                                        <p className="truncate text-xs text-muted-foreground">
-                                                            Contact person: {account.contactPerson || "—"}
-                                                            {account.phone ? ` · ${account.phone}` : ""}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                                <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
-                                                    {clientName(account.clientId)}
-                                                </span>
-                                                <span className="min-w-16 text-right text-xs text-muted-foreground">
-                                                    {account.role ?? "Staf"}
-                                                </span>
-                                                <span className="flex items-center gap-3">
-                                                    <button
-                                                        onClick={() => setEditing({ mode: "account", id: account.email })}
-                                                        className="text-xs font-medium text-primary hover:underline"
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                    <ConfirmDelete
-                                                        message="Hapus akun ini? Pengguna tidak bisa masuk lagi."
-                                                        onConfirm={() => deleteAccount(account.email)}
-                                                    />
-                                                </span>
-                                            </div>
-                                        ))}
                                 </div>
                             </section>
                         )}
@@ -1551,7 +1559,7 @@ function AccountFields({
                 </select>
             </FormField>
             <p className="text-xs text-muted-foreground">
-                Owner dan Staf sama-sama bisa menyetujui dan meminta revisi.
+                Owner bisa menyetujui dan meminta revisi. Staf hanya bisa melihat dan meminta revisi.
             </p>
             <FormField label={initial ? "Password baru (kosongkan jika tidak diganti)" : "Password (minimal 8 karakter)"}>
                 <input
@@ -1954,10 +1962,12 @@ function ItemRow({
     item,
     client,
     onDetails,
+    onEdit,
 }: {
     item: (typeof demoData.items)[number];
     client: string;
     onDetails: () => void;
+    onEdit?: () => void;
 }) {
     return (
         <div className="flex items-center gap-3 px-5 py-3.5">
@@ -1989,6 +1999,15 @@ function ItemRow({
             >
                 {item.status}
             </span>
+            {onEdit && !["Produksi", "Tayang"].includes(item.status) && (
+                <button
+                    onClick={onEdit}
+                    className="h-8 shrink-0 rounded-lg border px-3 text-xs font-medium text-primary hover:bg-surface-2"
+                    aria-label={`Edit ${item.title}`}
+                >
+                    Edit
+                </button>
+            )}
             <button
                 onClick={onDetails}
                 className="grid size-8 shrink-0 place-items-center rounded-lg border text-muted-foreground hover:bg-surface-2 hover:text-primary"

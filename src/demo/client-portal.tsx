@@ -52,7 +52,13 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
 
     // Client hanya melihat miliknya sendiri; plan Draft belum dikirim oleh admin.
     const myPlans = plans.filter((plan) => plan.clientId === account.clientId && plan.status !== "Draft");
-    const myItems = items.filter((item) => item.clientId === account.clientId && item.status !== "Draft");
+    // Brief di plan yang belum dikirim (Draft) belum terlihat oleh client.
+    const myItems = items.filter(
+        (item) =>
+            item.clientId === account.clientId &&
+            item.status !== "Draft" &&
+            (!item.planId || myPlans.some((plan) => plan.id === item.planId)),
+    );
     const pendingPlans = myPlans.filter((plan) => plan.status === "Menunggu review");
     const pendingItems = myItems.filter((item) => item.status === "Menunggu review");
     const pendingCount = pendingPlans.length + pendingItems.length;
@@ -61,6 +67,8 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
     const planTitle = (id: string) => plans.find((plan) => plan.id === id)?.title ?? "—";
 
     const role = account.role ?? "Staf";
+    // Hanya Owner yang menyetujui; Staf bisa melihat dan meminta revisi.
+    const canApprove = role === "Owner";
     const clientLabel = clients.find((client) => client.id === account.clientId)?.name ?? "Client";
     const myNotifications = notifications.filter((n) => n.clientId === account.clientId);
     const unread = myNotifications.filter((n) => !n.read).length;
@@ -80,10 +88,12 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
             ...current,
         ]);
     const approvePlan = (plan: Plan) => {
+        if (!canApprove) return;
         setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Disetujui", revisionNote: undefined } : p)));
         notify("Content plan disetujui", `${account.name} menyetujui ${plan.title}.`);
     };
     const approveItem = (item: Item) => {
+        if (!canApprove) return;
         setContentItems((current) => current.map((i) => (i.id === item.id ? { ...i, status: "Brief disetujui", revisionNote: undefined } : i)));
         notify("Brief disetujui", `${account.name} menyetujui ${item.title}.`);
     };
@@ -119,7 +129,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                 <button onClick={() => setOpenPlanId(plan.id)} className="text-xs font-medium text-primary hover:underline">
                     Lihat detail <ArrowRight size={13} className="ml-1 inline" />
                 </button>
-                {plan.status === "Menunggu review" && (
+                {canApprove && plan.status === "Menunggu review" && (
                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(plan)} />
                 )}
                 {canRevise(plan.status, "Disetujui") && (
@@ -150,7 +160,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             </p>
                         )}
                     </div>
-                    {item.status === "Menunggu review" ? (
+                    {canApprove && item.status === "Menunggu review" ? (
                         <ApproveButton label="Setujui brief" onClick={() => approveItem(item)} />
                     ) : (
                         <span className="text-xs text-muted-foreground">{item.status}</span>
@@ -306,7 +316,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                         {openPlan.period} · {openPlan.status}
                                     </p>
                                 </div>
-                                {openPlan.status === "Menunggu review" && (
+                                {canApprove && openPlan.status === "Menunggu review" && (
                                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(openPlan)} />
                                 )}
                                 {canRevise(openPlan.status, "Disetujui") && (
@@ -348,6 +358,12 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             <h1 className="text-2xl font-semibold tracking-tight">
                                 {section === "Ringkasan" ? `Halo, ${account.name}` : section}
                             </h1>
+                            {!canApprove && (
+                                <p className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground shadow-card">
+                                    Akun kamu berperan sebagai Staf: bisa melihat dan meminta revisi, sedangkan
+                                    persetujuan hanya bisa dilakukan oleh Owner.
+                                </p>
+                            )}
                             {section === "Ringkasan" && (
                                 <>
                                     <div className="grid gap-4 sm:grid-cols-2">

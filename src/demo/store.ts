@@ -52,7 +52,7 @@ function read(): DemoState {
                 ...stored,
                 accounts: (stored.accounts ?? seed.accounts).map((account) => ({
                     ...account,
-                    role: CLIENT_ROLES.find((role) => role === account.role) ?? "Staf",
+                    role: CLIENT_ROLES.find((role) => role === account.role) ?? (account.email === CLIENT_ACCOUNT.email ? "Owner" : "Staf"),
                 })),
             };
         } catch {

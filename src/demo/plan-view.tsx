@@ -27,6 +27,7 @@ export function PlanView({
     onDeleteItem,
     onSend,
     onClose,
+    initialEditId,
 }: {
     plan: Plan;
     clientName: string;
@@ -37,10 +38,11 @@ export function PlanView({
     onDeleteItem: (id: string) => void;
     onSend: () => void;
     onClose: () => void;
+    initialEditId?: string | null;
 }) {
-    const [date, setDate] = useState(plan.periodStart);
+    const [date, setDate] = useState(() => items.find((item) => item.id === initialEditId)?.date ?? plan.periodStart);
     const [added, setAdded] = useState("");
-    const [editing, setEditing] = useState<Item | null>(null);
+    const [editing, setEditing] = useState<Item | null>(() => items.find((item) => item.id === initialEditId) ?? null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const sorted = [...items].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
