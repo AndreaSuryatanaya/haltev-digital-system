@@ -526,6 +526,14 @@
   },
   "notifications": [
     {
+      "id": "notice-client-review",
+      "clientId": "bestkids",
+      "title": "Brief menunggu persetujuan",
+      "description": "2 brief dari Haltev menunggu persetujuan kamu.",
+      "time": "10 menit lalu",
+      "read": false
+    },
+    {
       "id": "notice-review",
       "title": "Brief menunggu review",
       "description": "2 brief perlu persetujuan client.",

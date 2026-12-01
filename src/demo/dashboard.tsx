@@ -66,7 +66,7 @@ export function DemoDashboard() {
         clients,
         plans,
         items: contentItems,
-        notifications,
+        notifications: allNotifications,
         setClients,
         setPlans,
         setContentItems,
@@ -109,6 +109,7 @@ export function DemoDashboard() {
             count: 0,
             progress: 0,
         };
+    const notifications = allNotifications.filter((notification) => !notification.clientId);
     const unreadNotifications = notifications.filter((notification) => !notification.read).length;
     const go = (name: Section) => {
         setSection(name);
@@ -174,7 +175,9 @@ export function DemoDashboard() {
             current.map((notification) => (notification.id === id ? { ...notification, read: true } : notification)),
         );
     const markAllNotificationsRead = () =>
-        setNotifications((current) => current.map((notification) => ({ ...notification, read: true })));
+        setNotifications((current) =>
+            current.map((notification) => (notification.clientId ? notification : { ...notification, read: true })),
+        );
     const showDetails = (record: DetailRecord) => {
         setNotificationsOpen(false);
         setDetailRecord(record);
@@ -223,6 +226,14 @@ export function DemoDashboard() {
                 time: "Baru saja",
                 read: false,
             },
+            {
+                id: `notice-client-${id}`,
+                clientId: plan.clientId,
+                title: "Brief baru dari Haltev",
+                description: `${input.title} menunggu persetujuan kamu.`,
+                time: "Baru saja",
+                read: false,
+            },
             ...current,
         ]);
     };
@@ -233,6 +244,14 @@ export function DemoDashboard() {
                 id: `notice-send-${Date.now()}`,
                 title: "Content plan dikirim ke client",
                 description: `${plan.title} menunggu persetujuan client.`,
+                time: "Baru saja",
+                read: false,
+            },
+            {
+                id: `notice-client-send-${Date.now()}`,
+                clientId: plan.clientId,
+                title: "Content plan baru dari Haltev",
+                description: `${plan.title} menunggu persetujuan kamu.`,
                 time: "Baru saja",
                 read: false,
             },

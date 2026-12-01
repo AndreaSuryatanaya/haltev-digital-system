@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
 import logo from "@/assets/haltev.png";
 import { DetailDialog, MetaAdsView, type DetailRecord } from "@/demo/dashboard";
 import demoData from "@/demo/data.json";
@@ -21,6 +21,10 @@ const NAV: { name: Section; icon: typeof LayoutDashboard }[] = [
     { name: "Meta Ads", icon: BarChart3 },
 ];
 
+const fullDate = (date: string) =>
+    new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(
+        new Date(`${date}T12:00:00`),
+    );
 const dayLabel = (date: string) =>
     new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short" }).format(
         new Date(`${date}T12:00:00`),
@@ -28,10 +32,11 @@ const dayLabel = (date: string) =>
 
 export function ClientPortal() {
     const router = useRouter();
-    const { plans, items, setPlans, setContentItems, setNotifications } = useDemoStore();
+    const { plans, items, notifications, setPlans, setContentItems, setNotifications } = useDemoStore();
     const [section, setSection] = useState<Section>("Ringkasan");
     const [openPlanId, setOpenPlanId] = useState<string | null>(null);
     const [detail, setDetail] = useState<DetailRecord | null>(null);
+    const [notificationsOpen, setNotificationsOpen] = useState(false);
 
     // Client hanya melihat miliknya sendiri; plan Draft belum dikirim oleh admin.
     const myPlans = plans.filter((plan) => plan.clientId === CLIENT_ACCOUNT.clientId && plan.status !== "Draft");
@@ -40,7 +45,17 @@ export function ClientPortal() {
     const pendingItems = myItems.filter((item) => item.status === "Menunggu review");
     const pendingCount = pendingPlans.length + pendingItems.length;
     const openPlan = myPlans.find((plan) => plan.id === openPlanId);
+    const openPlanItems = myItems.filter((item) => item.planId === openPlanId);
+    const planTitle = (id: string) => plans.find((plan) => plan.id === id)?.title ?? "—";
 
+    const myNotifications = notifications.filter((n) => n.clientId === CLIENT_ACCOUNT.clientId);
+    const unread = myNotifications.filter((n) => !n.read).length;
+    const markRead = (id?: string) =>
+        setNotifications((current) =>
+            current.map((n) =>
+                n.clientId === CLIENT_ACCOUNT.clientId && (!id || n.id === id) ? { ...n, read: true } : n,
+            ),
+        );
     const go = (name: Section) => {
         setSection(name);
         setOpenPlanId(null);
@@ -100,6 +115,21 @@ export function ClientPortal() {
                     ) : (
                         <span className="text-xs text-muted-foreground">{item.status}</span>
                     )}
+                    <details className="w-full">
+                        <summary className="cursor-pointer text-xs font-medium text-primary">Detail brief</summary>
+                        <DataGrid
+                            rows={[
+                                ["Judul", item.title],
+                                ["Content plan", planTitle(item.planId)],
+                                ["Tanggal tayang", fullDate(item.date)],
+                                ["Waktu", item.time],
+                                ["Format", item.format],
+                                ["Pilar konten", item.pillar],
+                                ["Platform", item.channel],
+                                ["Status", item.status],
+                            ]}
+                        />
+                    </details>
                 </div>
             ))}
         </div>
@@ -145,13 +175,72 @@ export function ClientPortal() {
             </aside>
 
             <div className="md:pl-[248px]">
-                <header className="flex items-center justify-between border-b px-4 py-3 md:hidden">
-                    <span className="flex items-center gap-2 text-sm font-semibold">
+                <header className="sticky top-0 z-20 flex h-[68px] items-center gap-3 border-b bg-background/90 px-4 backdrop-blur md:px-8">
+                    <span className="flex items-center gap-2 text-sm font-semibold md:hidden">
                         <Image src={logo} alt="" width={32} height={32} className="size-8" /> Portal Client
                     </span>
-                    <button onClick={logout} className="flex items-center gap-1 text-xs font-medium text-danger-text">
+                    <button
+                        onClick={() => setNotificationsOpen((open) => !open)}
+                        className="relative ml-auto rounded-lg border bg-card p-2.5 text-muted-foreground hover:text-foreground"
+                        aria-label={`Notifikasi, ${unread} belum dibaca`}
+                        aria-expanded={notificationsOpen}
+                    >
+                        <Bell size={17} />
+                        {unread > 0 && (
+                            <span className="absolute -right-1 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold text-white">
+                                {unread}
+                            </span>
+                        )}
+                    </button>
+                    <button onClick={logout} className="flex items-center gap-1 text-xs font-medium text-danger-text md:hidden">
                         <LogOut size={16} /> Keluar
                     </button>
+                    {notificationsOpen && (
+                        <section
+                            aria-label="Daftar notifikasi"
+                            className="absolute right-4 top-[calc(100%-4px)] z-50 w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-2xl border bg-card shadow-overlay"
+                        >
+                            <div className="flex items-center justify-between border-b px-4 py-3">
+                                <div>
+                                    <h2 className="text-sm font-semibold">Notifikasi</h2>
+                                    <p className="text-xs text-muted-foreground">
+                                        {unread ? `${unread} belum dibaca` : "Semua sudah dibaca"}
+                                    </p>
+                                </div>
+                                <button
+                                    disabled={!unread}
+                                    onClick={() => markRead()}
+                                    className="text-xs font-medium text-primary disabled:text-muted-foreground"
+                                >
+                                    Tandai dibaca
+                                </button>
+                            </div>
+                            <div className="max-h-80 overflow-y-auto">
+                                {myNotifications.length === 0 && (
+                                    <p className="p-8 text-center text-sm text-muted-foreground">Belum ada notifikasi.</p>
+                                )}
+                                {myNotifications.map((n) => (
+                                    <button
+                                        key={n.id}
+                                        onClick={() => {
+                                            markRead(n.id);
+                                            setNotificationsOpen(false);
+                                            setDetail({
+                                                title: n.title,
+                                                subtitle: n.time,
+                                                rows: [{ label: "Keterangan", value: n.description }],
+                                            });
+                                        }}
+                                        className={`block w-full border-b px-4 py-3 text-left last:border-0 hover:bg-surface-2 ${n.read ? "opacity-70" : "bg-blue-50/50"}`}
+                                    >
+                                        <span className="block text-sm font-medium">{n.title}</span>
+                                        <span className="mt-0.5 block text-xs text-muted-foreground">{n.description}</span>
+                                        <span className="mt-1 block text-[11px] text-muted-foreground">{n.time}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    )}
                 </header>
                 <main
                     className={`mx-auto space-y-6 p-4 pb-24 md:p-8 ${section === "Meta Ads" ? "max-w-[1440px]" : "max-w-4xl"}`}
@@ -175,10 +264,25 @@ export function ClientPortal() {
                                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(openPlan)} />
                                 )}
                             </div>
-                            {itemList(
-                                myItems.filter((item) => item.planId === openPlan.id),
-                                "Belum ada brief di plan ini.",
-                            )}
+                            <section className="rounded-2xl border bg-card p-5 shadow-card">
+                                <h2 className="font-semibold">Detail content plan</h2>
+                                <DataGrid
+                                    rows={[
+                                        ["Tanggal mulai", fullDate(openPlan.periodStart)],
+                                        ["Tanggal selesai", fullDate(openPlan.periodEnd)],
+                                        ["Status", openPlan.status],
+                                        ["Progres", `${openPlan.progress}%`],
+                                        ["Target konten", String(openPlan.count)],
+                                        ["Brief diterima", String(openPlanItems.length)],
+                                        [
+                                            "Menunggu review",
+                                            String(openPlanItems.filter((i) => i.status === "Menunggu review").length),
+                                        ],
+                                    ]}
+                                />
+                            </section>
+                            <h2 className="font-semibold">Daftar brief</h2>
+                            {itemList(openPlanItems, "Belum ada brief di plan ini.")}
                         </>
                     ) : (
                         <>
@@ -250,6 +354,19 @@ export function ClientPortal() {
                 ))}
             </nav>
         </div>
+    );
+}
+
+function DataGrid({ rows }: { rows: [string, string][] }) {
+    return (
+        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+            {rows.map(([label, value]) => (
+                <div key={label} className="rounded-xl bg-surface-2 p-3">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 break-words text-sm font-medium">{value}</dd>
+                </div>
+            ))}
+        </dl>
     );
 }
 
