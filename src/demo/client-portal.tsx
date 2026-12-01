@@ -8,11 +8,9 @@ import logo from "@/assets/haltev.png";
 import { DetailDialog, MetaAdsView, type DetailRecord } from "@/demo/dashboard";
 import demoData from "@/demo/data.json";
 import { ADMIN_SESSION_KEY, CLIENT_ACCOUNT } from "@/demo/session";
-import { useDemoStore } from "@/demo/store";
+import { useDemoStore, type DemoItem as Item, type DemoPlan as Plan } from "@/demo/store";
 
 type Section = "Ringkasan" | "Content Plan" | "Perlu Review" | "Meta Ads";
-type Plan = (typeof demoData.plans)[number];
-type Item = (typeof demoData.items)[number];
 
 const NAV: { name: Section; icon: typeof LayoutDashboard }[] = [
     { name: "Ringkasan", icon: LayoutDashboard },
@@ -66,12 +64,24 @@ export function ClientPortal() {
             ...current,
         ]);
     const approvePlan = (plan: Plan) => {
-        setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Disetujui" } : p)));
+        setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Disetujui", revisionNote: undefined } : p)));
         notify("Content plan disetujui", `${CLIENT_ACCOUNT.name} menyetujui ${plan.title}.`);
     };
     const approveItem = (item: Item) => {
-        setContentItems((current) => current.map((i) => (i.id === item.id ? { ...i, status: "Brief disetujui" } : i)));
+        setContentItems((current) => current.map((i) => (i.id === item.id ? { ...i, status: "Brief disetujui", revisionNote: undefined } : i)));
         notify("Brief disetujui", `${CLIENT_ACCOUNT.name} menyetujui ${item.title}.`);
+    };
+    const revisePlan = (plan: Plan, note: string) => {
+        setPlans((current) =>
+            current.map((p) => (p.id === plan.id ? { ...p, status: "Revisi diminta", revisionNote: note } : p)),
+        );
+        notify("Revisi content plan diminta", `${plan.title}: ${note}`);
+    };
+    const reviseItem = (item: Item, note: string) => {
+        setContentItems((current) =>
+            current.map((i) => (i.id === item.id ? { ...i, status: "Revisi diminta", revisionNote: note } : i)),
+        );
+        notify("Revisi brief diminta", `${item.title}: ${note}`);
     };
     const logout = () => {
         localStorage.removeItem(ADMIN_SESSION_KEY);
@@ -91,7 +101,9 @@ export function ClientPortal() {
                 {plan.status === "Menunggu review" && (
                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(plan)} />
                 )}
+                {canRevise(plan.status, "Disetujui") && <RevisionForm onSubmit={(note) => revisePlan(plan, note)} />}
             </div>
+            <RevisionNote note={plan.revisionNote} />
         </article>
     );
 
@@ -115,6 +127,10 @@ export function ClientPortal() {
                     ) : (
                         <span className="text-xs text-muted-foreground">{item.status}</span>
                     )}
+                    {canRevise(item.status, "Brief disetujui") && (
+                        <RevisionForm onSubmit={(note) => reviseItem(item, note)} />
+                    )}
+                    <RevisionNote note={item.revisionNote} />
                     <details className="w-full">
                         <summary className="cursor-pointer text-xs font-medium text-primary">Detail brief</summary>
                         <DataGrid
@@ -263,6 +279,14 @@ export function ClientPortal() {
                                 {openPlan.status === "Menunggu review" && (
                                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(openPlan)} />
                                 )}
+                                {canRevise(openPlan.status, "Disetujui") && (
+                                    <RevisionForm
+                                        key={openPlan.id}
+                                        label="Ajukan revisi content plan"
+                                        onSubmit={(note) => revisePlan(openPlan, note)}
+                                    />
+                                )}
+                                <RevisionNote note={openPlan.revisionNote} />
                             </div>
                             <section className="rounded-2xl border bg-card p-5 shadow-card">
                                 <h2 className="font-semibold">Detail content plan</h2>
@@ -367,6 +391,66 @@ function DataGrid({ rows }: { rows: [string, string][] }) {
                 </div>
             ))}
         </dl>
+    );
+}
+
+// Revisi bisa diminta selama belum masuk produksi.
+const canRevise = (status: string, approved: string) => status === "Menunggu review" || status === approved;
+
+function RevisionForm({ label = "Ajukan revisi", onSubmit }: { label?: string; onSubmit: (note: string) => void }) {
+    const [open, setOpen] = useState(false);
+    const [note, setNote] = useState("");
+    if (!open)
+        return (
+            <button
+                onClick={() => setOpen(true)}
+                className="h-9 rounded-lg border px-3 text-xs font-medium hover:bg-surface-2"
+            >
+                {label}
+            </button>
+        );
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (note.trim()) onSubmit(note.trim());
+            }}
+            className="w-full space-y-2 rounded-xl bg-surface-2 p-3"
+        >
+            <label className="block space-y-1.5">
+                <span className="text-xs font-medium">Catatan revisi</span>
+                <textarea
+                    required
+                    autoFocus
+                    rows={3}
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    placeholder="Jelaskan bagian yang perlu diperbaiki"
+                    className="select h-auto py-2"
+                />
+            </label>
+            <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setOpen(false)} className="h-9 rounded-lg border px-3 text-xs">
+                    Batal
+                </button>
+                <button
+                    type="submit"
+                    disabled={!note.trim()}
+                    className="h-9 rounded-lg bg-primary px-3 text-xs font-medium text-white disabled:opacity-50"
+                >
+                    Kirim revisi
+                </button>
+            </div>
+        </form>
+    );
+}
+
+function RevisionNote({ note }: { note?: string }) {
+    if (!note) return null;
+    return (
+        <p className="mt-2 w-full whitespace-pre-wrap break-words rounded-xl bg-warning-tint p-3 text-xs text-warning-text">
+            <strong>Catatan revisi:</strong> {note}
+        </p>
     );
 }
 

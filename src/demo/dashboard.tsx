@@ -28,10 +28,11 @@ import {
     X,
 } from "lucide-react";
 import logo from "@/assets/haltev.png";
+import { ADS_MAX, ADS_MIN, adsForRange } from "@/demo/ads-range";
 import demoData from "@/demo/data.json";
 import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_SESSION_KEY } from "@/demo/session";
-import { useDemoStore } from "@/demo/store";
+import { useDemoStore, type DemoItem } from "@/demo/store";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
@@ -46,6 +47,7 @@ const statusTone: Record<string, string> = {
     "Menunggu review": "bg-warning-tint text-warning-text",
     "Brief disetujui": "bg-success-tint text-success-text",
     Disetujui: "bg-success-tint text-success-text",
+    "Revisi diminta": "bg-warning-tint text-warning-text",
     Produksi: "bg-info-tint text-info-text",
     Tayang: "bg-neutral-tint text-neutral-text",
     Draft: "bg-surface-2 text-muted-foreground",
@@ -197,7 +199,7 @@ export function DemoDashboard() {
             ],
         });
     };
-    const showItemDetails = (item: (typeof demoData.items)[number]) =>
+    const showItemDetails = (item: DemoItem) =>
         showDetails({
             title: item.title,
             subtitle: clientName(item.clientId),
@@ -208,6 +210,7 @@ export function DemoDashboard() {
                 { label: "Pilar konten", value: item.pillar },
                 { label: "Platform", value: item.channel },
                 { label: "Status", value: item.status },
+                ...(item.revisionNote ? [{ label: "Catatan revisi", value: item.revisionNote }] : []),
             ],
         });
     const openPlan = plans.find((plan) => plan.id === openPlanId);
@@ -238,7 +241,7 @@ export function DemoDashboard() {
         ]);
     };
     const sendPlan = (plan: (typeof demoData.plans)[number]) => {
-        setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Menunggu review" } : p)));
+        setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Menunggu review", revisionNote: undefined } : p)));
         setNotifications((current) => [
             {
                 id: `notice-send-${Date.now()}`,
@@ -252,6 +255,28 @@ export function DemoDashboard() {
                 clientId: plan.clientId,
                 title: "Content plan baru dari Haltev",
                 description: `${plan.title} menunggu persetujuan kamu.`,
+                time: "Baru saja",
+                read: false,
+            },
+            ...current,
+        ]);
+    };
+    const updateContent = (itemId: string, input: Submission) => {
+        const item = contentItems.find((i) => i.id === itemId);
+        if (!item) return;
+        setContentItems((current) =>
+            current
+                .map((i) =>
+                    i.id === itemId ? { ...i, ...input, status: "Menunggu review", revisionNote: undefined } : i,
+                )
+                .sort((x, y) => x.date.localeCompare(y.date)),
+        );
+        setNotifications((current) => [
+            {
+                id: `notice-client-revised-${Date.now()}`,
+                clientId: item.clientId,
+                title: "Brief sudah diperbaiki",
+                description: `${input.title} menunggu persetujuan kamu.`,
                 time: "Baru saja",
                 read: false,
             },
@@ -538,6 +563,7 @@ export function DemoDashboard() {
                             clientName={clientName(openPlan.clientId)}
                             items={contentItems.filter((item) => item.planId === openPlan.id)}
                             onSubmit={(input) => addContent(openPlan, input)}
+                                onUpdate={updateContent}
                                 onSend={() => sendPlan(openPlan)}
                             onClose={() => setOpenPlanId(null)}
                         />
@@ -1098,18 +1124,34 @@ function FormField({ label, children }: { label: string; children: React.ReactNo
 const rupiah = (value: number) => `Rp${new Intl.NumberFormat("id-ID").format(value)}`;
 
 export function MetaAdsView({
-    ads,
+    ads: base,
     onShowDetails,
 }: {
     ads: typeof demoData.metaAds;
     onShowDetails: (record: DetailRecord) => void;
 }) {
+    const [range, setRange] = useState({ from: "2026-11-01", to: ADS_MAX });
+    const [filterOpen, setFilterOpen] = useState(false);
+    const [status, setStatus] = useState("");
+    const [objective, setObjective] = useState("");
+    const ads = adsForRange(base, range.from, range.to);
+    const campaigns = ads.campaigns.filter(
+        (campaign) => (!status || campaign.status === status) && (!objective || campaign.objective === objective),
+    );
+    // Tanggal kosong atau di luar data diabaikan; ujung yang lain ikut digeser agar rentang tetap sah.
+    const pickDate = (edge: "from" | "to", value: string) => {
+        if (!value || value < ADS_MIN || value > ADS_MAX) return;
+        setRange((current) => {
+            const next = { ...current, [edge]: value };
+            return next.from <= next.to ? next : { from: value, to: value };
+        });
+    };
     const maxSpend = Math.max(...ads.daily.map((day) => day.spend));
     const metrics = [
         {
             label: "Total spend",
             value: rupiah(ads.summary.spend),
-            note: "+12,8% vs periode lalu",
+            note: `${ads.dayCount} hari`,
             icon: TrendingUp,
             tint: "bg-blue-50 text-blue-700",
         },
@@ -1165,11 +1207,21 @@ export function MetaAdsView({
                         {ads.currency}
                     </p>
                 </div>
-                <button className="inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
                     <CalendarDays size={15} />
-                    {ads.period}
-                    <ChevronDown size={14} />
-                </button>
+                    {(["from", "to"] as const).map((edge) => (
+                        <input
+                            key={edge}
+                            type="date"
+                            aria-label={edge === "from" ? "Dari tanggal" : "Sampai tanggal"}
+                            min={ADS_MIN}
+                            max={ADS_MAX}
+                            value={range[edge]}
+                            onChange={(event) => pickDate(edge, event.target.value)}
+                            className="select h-9 w-auto"
+                        />
+                    ))}
+                </div>
             </div>
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 {metrics.map(({ label, value, note, icon: Icon, tint }) => (
@@ -1204,7 +1256,7 @@ export function MetaAdsView({
                     <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                             <h3 className="font-semibold">Spend & hasil harian</h3>
-                            <p className="mt-1 text-xs text-muted-foreground">7 hari terakhir · nominal dalam rupiah</p>
+                            <p className="mt-1 text-xs text-muted-foreground">Maks. 7 hari terakhir dari rentang · nominal dalam rupiah</p>
                         </div>
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-success-tint px-2.5 py-1 text-xs font-medium text-success-text">
                             <TrendingUp size={13} /> Performa tumbuh
@@ -1232,7 +1284,7 @@ export function MetaAdsView({
                             <span className="mr-1.5 inline-block size-2 rounded-sm bg-primary" />
                             Spend
                         </span>
-                        <span>Rata-rata {rupiah(Math.round(ads.summary.spend / 30))}/hari</span>
+                        <span>Rata-rata {rupiah(Math.round(ads.summary.spend / ads.dayCount))}/hari</span>
                     </div>
                 </div>
                 <div className="rounded-2xl border bg-card p-5 shadow-card">
@@ -1268,11 +1320,49 @@ export function MetaAdsView({
                             Pilih kampanye untuk membuka detail performa
                         </p>
                     </div>
-                    <button className="rounded-lg border px-3 py-2 text-xs text-muted-foreground">
+                    <button
+                        onClick={() => setFilterOpen((open) => !open)}
+                        aria-expanded={filterOpen}
+                        className="rounded-lg border px-3 py-2 text-xs text-muted-foreground hover:bg-surface-2"
+                    >
                         <Filter size={14} className="mr-1 inline" />
-                        Filter
+                        Filter{status || objective ? ` (${[status, objective].filter(Boolean).join(", ")})` : ""}
                     </button>
                 </div>
+                {filterOpen && (
+                    <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
+                        {[
+                            { name: "Status", value: status, set: setStatus, key: "status" as const },
+                            { name: "Tujuan", value: objective, set: setObjective, key: "objective" as const },
+                        ].map((filter) => (
+                            <label key={filter.key} className="flex items-center gap-2 text-xs">
+                                {filter.name}
+                                <select
+                                    value={filter.value}
+                                    onChange={(event) => filter.set(event.target.value)}
+                                    className="select h-9 w-auto"
+                                >
+                                    <option value="">Semua</option>
+                                    {[...new Set(base.campaigns.map((campaign) => campaign[filter.key]))].map((option) => (
+                                        <option key={option}>{option}</option>
+                                    ))}
+                                </select>
+                            </label>
+                        ))}
+                        <button
+                            onClick={() => {
+                                setStatus("");
+                                setObjective("");
+                            }}
+                            className="text-xs font-medium text-primary"
+                        >
+                            Reset
+                        </button>
+                    </div>
+                )}
+                {campaigns.length === 0 && (
+                    <p className="p-5 text-sm text-muted-foreground">Tidak ada kampanye yang cocok dengan filter.</p>
+                )}
                 <div className="overflow-x-auto">
                     <table className="w-full min-w-[900px] text-left text-sm">
                         <thead className="bg-surface-2 text-xs text-muted-foreground">
@@ -1294,7 +1384,7 @@ export function MetaAdsView({
                             </tr>
                         </thead>
                         <tbody className="divide-y">
-                            {ads.campaigns.map((campaign) => (
+                            {campaigns.map((campaign) => (
                                 <tr
                                     key={campaign.name}
                                     onClick={() =>

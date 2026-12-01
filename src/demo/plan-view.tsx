@@ -2,10 +2,8 @@
 
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import demoData from "@/demo/data.json";
+import type { DemoItem as Item, DemoPlan as Plan } from "@/demo/store";
 
-type Plan = (typeof demoData.plans)[number];
-type Item = (typeof demoData.items)[number];
 export type Submission = Pick<Item, "date" | "time" | "title" | "format" | "pillar" | "channel">;
 
 const FORMATS = ["Carousel", "Reels", "Static", "Story"];
@@ -21,6 +19,7 @@ export function PlanView({
     clientName,
     items,
     onSubmit,
+    onUpdate,
     onSend,
     onClose,
 }: {
@@ -28,11 +27,13 @@ export function PlanView({
     clientName: string;
     items: Item[];
     onSubmit: (input: Submission) => void;
+    onUpdate: (id: string, input: Submission) => void;
     onSend: () => void;
     onClose: () => void;
 }) {
     const [date, setDate] = useState(plan.periodStart);
     const [added, setAdded] = useState("");
+    const [editing, setEditing] = useState<Item | null>(null);
     const sorted = [...items].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 
     function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -46,15 +47,22 @@ export function PlanView({
             titleInput.reportValidity();
             return;
         }
-        onSubmit({
+        const input = {
             title,
             date,
             time: String(form.get("time")).replace(":", "."),
             format: String(form.get("format")),
             pillar: String(form.get("pillar")).trim(),
             channel: String(form.get("channel")),
-        });
-        setAdded(title);
+        };
+        if (editing) {
+            onUpdate(editing.id, input);
+            setAdded(`“${title}” dikirim ulang.`);
+            setEditing(null);
+            return;
+        }
+        onSubmit(input);
+        setAdded(`“${title}” ditambahkan.`);
         // Tanggal, format, dan platform dipertahankan agar pengisian sebulan lebih cepat.
         titleInput.value = "";
         titleInput.focus();
@@ -74,21 +82,26 @@ export function PlanView({
                 <p className="mt-1 text-sm text-muted-foreground">
                     {clientName} · {plan.period} · {plan.status}
                 </p>
-                {plan.status === "Draft" && (
+                {plan.revisionNote && (
+                    <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-warning-tint p-3 text-sm text-warning-text">
+                        <strong>Revisi dari client:</strong> {plan.revisionNote}
+                    </p>
+                )}
+                {(plan.status === "Draft" || plan.status === "Revisi diminta") && (
                     <button
                         type="button"
                         onClick={onSend}
                         className="mt-3 h-10 rounded-lg border border-primary px-4 text-sm font-medium text-primary hover:bg-secondary"
                     >
-                        Kirim content plan ke client
+                        {plan.status === "Draft" ? "Kirim content plan ke client" : "Kirim ulang content plan ke client"}
                     </button>
                 )}
 
-                <form onSubmit={submit} className="mt-5 space-y-4 rounded-xl bg-surface-2 p-4">
-                    <h3 className="text-sm font-semibold">Ajukan konten</h3>
+                <form key={editing?.id ?? "new"} onSubmit={submit} className="mt-5 space-y-4 rounded-xl bg-surface-2 p-4">
+                    <h3 className="text-sm font-semibold">{editing ? "Perbaiki brief" : "Ajukan konten"}</h3>
                     <label className="block space-y-1.5">
                         <span className="text-sm font-medium">Judul konten</span>
-                        <input name="title" required autoFocus placeholder="Judul atau ide konten" className="select" />
+                        <input name="title" required autoFocus defaultValue={editing?.title} placeholder="Judul atau ide konten" className="select" />
                     </label>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <label className="block space-y-1.5">
@@ -105,11 +118,11 @@ export function PlanView({
                         </label>
                         <label className="block space-y-1.5">
                             <span className="text-sm font-medium">Waktu</span>
-                            <input name="time" type="time" required defaultValue="18:30" className="select" />
+                            <input name="time" type="time" required defaultValue={editing?.time.replace(".", ":") ?? "18:30"} className="select" />
                         </label>
                         <label className="block space-y-1.5">
                             <span className="text-sm font-medium">Format</span>
-                            <select name="format" className="select">
+                            <select name="format" defaultValue={editing?.format} className="select">
                                 {FORMATS.map((format) => (
                                     <option key={format}>{format}</option>
                                 ))}
@@ -117,7 +130,7 @@ export function PlanView({
                         </label>
                         <label className="block space-y-1.5">
                             <span className="text-sm font-medium">Platform</span>
-                            <select name="channel" className="select">
+                            <select name="channel" defaultValue={editing?.channel} className="select">
                                 {CHANNELS.map((channel) => (
                                     <option key={channel}>{channel}</option>
                                 ))}
@@ -126,17 +139,26 @@ export function PlanView({
                     </div>
                     <label className="block space-y-1.5">
                         <span className="text-sm font-medium">Pilar konten</span>
-                        <input name="pillar" required placeholder="Contoh: Education" className="select" />
+                        <input name="pillar" required defaultValue={editing?.pillar} placeholder="Contoh: Education" className="select" />
                     </label>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p role="status" className="text-xs text-success-text">
-                            {added && `“${added}” ditambahkan.`}
+                            {added}
                         </p>
+                        {editing && (
+                            <button
+                                type="button"
+                                onClick={() => setEditing(null)}
+                                className="ml-auto h-10 rounded-lg border bg-card px-4 text-sm"
+                            >
+                                Batal
+                            </button>
+                        )}
                         <button
                             type="submit"
                             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover"
                         >
-                            Tambah pengajuan
+                            {editing ? "Kirim ulang brief" : "Tambah pengajuan"}
                         </button>
                     </div>
                 </form>
@@ -157,6 +179,24 @@ export function PlanView({
                                     <p className="mt-0.5 text-xs text-muted-foreground">
                                         {item.format} · {item.pillar} · {item.channel}
                                     </p>
+                                    {item.revisionNote && (
+                                        <div className="mt-2 rounded-xl bg-warning-tint p-3 text-xs text-warning-text">
+                                            <p className="whitespace-pre-wrap break-words">
+                                                <strong>Revisi dari client:</strong> {item.revisionNote}
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditing(item);
+                                                    setDate(item.date);
+                                                    setAdded("");
+                                                }}
+                                                className="mt-2 font-semibold underline"
+                                            >
+                                                Perbaiki brief
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                                 <span className="shrink-0 text-xs text-muted-foreground">{item.status}</span>
                             </li>

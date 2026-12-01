@@ -7,10 +7,13 @@ import demoData from "@/demo/data.json";
 const KEY = "haltev-demo-data-v1";
 const CHANGE = "haltev-demo-data-change";
 
+export type DemoPlan = (typeof demoData.plans)[number] & { revisionNote?: string };
+export type DemoItem = (typeof demoData.items)[number] & { revisionNote?: string };
+
 const seed = {
     clients: demoData.clients,
-    plans: demoData.plans,
-    items: demoData.items,
+    plans: demoData.plans as DemoPlan[],
+    items: demoData.items as DemoItem[],
     notifications: demoData.notifications,
 };
 type DemoState = typeof seed;
