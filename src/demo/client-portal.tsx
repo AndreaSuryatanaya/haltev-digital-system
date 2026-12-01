@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, BarChart3, Bell, CalendarDays, Check, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
@@ -8,8 +8,8 @@ import logo from "@/assets/haltev.png";
 import { AssetGallery } from "@/demo/asset-gallery";
 import { DetailDialog, MetaAdsView, type DetailRecord } from "@/demo/dashboard";
 import demoData from "@/demo/data.json";
-import { ADMIN_SESSION_KEY, CLIENT_ACCOUNT } from "@/demo/session";
-import { useDemoStore, type DemoItem as Item, type DemoPlan as Plan } from "@/demo/store";
+import { ADMIN_SESSION_KEY, CLIENT_EMAIL_KEY } from "@/demo/session";
+import { useDemoStore, type DemoAccount, type DemoItem as Item, type DemoPlan as Plan } from "@/demo/store";
 
 type Section = "Ringkasan" | "Content Plan" | "Perlu Review" | "Meta Ads";
 
@@ -31,15 +31,28 @@ const dayLabel = (date: string) =>
 
 export function ClientPortal() {
     const router = useRouter();
-    const { plans, items, notifications, setPlans, setContentItems, setNotifications } = useDemoStore();
+    const { accounts } = useDemoStore();
+    const [email] = useState(() => localStorage.getItem(CLIENT_EMAIL_KEY));
+    const account = accounts.find((candidate) => candidate.email === email);
+    useEffect(() => {
+        if (account) return;
+        localStorage.removeItem(ADMIN_SESSION_KEY);
+        router.replace("/login");
+    }, [account, router]);
+    return account ? <ClientWorkspace account={account} /> : null;
+}
+
+function ClientWorkspace({ account }: { account: DemoAccount }) {
+    const router = useRouter();
+    const { clients, plans, items, notifications, setPlans, setContentItems, setNotifications } = useDemoStore();
     const [section, setSection] = useState<Section>("Ringkasan");
     const [openPlanId, setOpenPlanId] = useState<string | null>(null);
     const [detail, setDetail] = useState<DetailRecord | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
 
     // Client hanya melihat miliknya sendiri; plan Draft belum dikirim oleh admin.
-    const myPlans = plans.filter((plan) => plan.clientId === CLIENT_ACCOUNT.clientId && plan.status !== "Draft");
-    const myItems = items.filter((item) => item.clientId === CLIENT_ACCOUNT.clientId && item.status !== "Draft");
+    const myPlans = plans.filter((plan) => plan.clientId === account.clientId && plan.status !== "Draft");
+    const myItems = items.filter((item) => item.clientId === account.clientId && item.status !== "Draft");
     const pendingPlans = myPlans.filter((plan) => plan.status === "Menunggu review");
     const pendingItems = myItems.filter((item) => item.status === "Menunggu review");
     const pendingCount = pendingPlans.length + pendingItems.length;
@@ -47,12 +60,13 @@ export function ClientPortal() {
     const openPlanItems = myItems.filter((item) => item.planId === openPlanId);
     const planTitle = (id: string) => plans.find((plan) => plan.id === id)?.title ?? "—";
 
-    const myNotifications = notifications.filter((n) => n.clientId === CLIENT_ACCOUNT.clientId);
+    const clientLabel = clients.find((client) => client.id === account.clientId)?.name ?? "Client";
+    const myNotifications = notifications.filter((n) => n.clientId === account.clientId);
     const unread = myNotifications.filter((n) => !n.read).length;
     const markRead = (id?: string) =>
         setNotifications((current) =>
             current.map((n) =>
-                n.clientId === CLIENT_ACCOUNT.clientId && (!id || n.id === id) ? { ...n, read: true } : n,
+                n.clientId === account.clientId && (!id || n.id === id) ? { ...n, read: true } : n,
             ),
         );
     const go = (name: Section) => {
@@ -66,11 +80,11 @@ export function ClientPortal() {
         ]);
     const approvePlan = (plan: Plan) => {
         setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Disetujui", revisionNote: undefined } : p)));
-        notify("Content plan disetujui", `${CLIENT_ACCOUNT.name} menyetujui ${plan.title}.`);
+        notify("Content plan disetujui", `${account.name} menyetujui ${plan.title}.`);
     };
     const approveItem = (item: Item) => {
         setContentItems((current) => current.map((i) => (i.id === item.id ? { ...i, status: "Brief disetujui", revisionNote: undefined } : i)));
-        notify("Brief disetujui", `${CLIENT_ACCOUNT.name} menyetujui ${item.title}.`);
+        notify("Brief disetujui", `${account.name} menyetujui ${item.title}.`);
     };
     const revisePlan = (plan: Plan, note: string) => {
         setPlans((current) =>
@@ -95,6 +109,11 @@ export function ClientPortal() {
             <p className="mt-1 text-xs text-muted-foreground">
                 {plan.period} · {plan.count} konten · {plan.status}
             </p>
+            {plan.description && (
+                <p className="mt-2 line-clamp-2 whitespace-pre-wrap text-sm text-muted-foreground">
+                    {plan.description}
+                </p>
+            )}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <button onClick={() => setOpenPlanId(plan.id)} className="text-xs font-medium text-primary hover:underline">
                     Lihat detail <ArrowRight size={13} className="ml-1 inline" />
@@ -122,6 +141,11 @@ export function ClientPortal() {
                         <p className="mt-0.5 text-xs text-muted-foreground">
                             {item.format} · {item.pillar} · {item.channel}
                         </p>
+                        {item.description && (
+                            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                                {item.description}
+                            </p>
+                        )}
                     </div>
                     {item.status === "Menunggu review" ? (
                         <ApproveButton label="Setujui brief" onClick={() => approveItem(item)} />
@@ -142,7 +166,8 @@ export function ClientPortal() {
                                 ["Tanggal tayang", fullDate(item.date)],
                                 ["Waktu", item.time],
                                 ["Format", item.format],
-                                ["Pilar konten", item.pillar],
+                                ["Kategori", item.pillar],
+                                ["Deskripsi", item.description || "—"],
                                 ["Platform", item.channel],
                                 ["Status", item.status],
                             ]}
@@ -181,8 +206,8 @@ export function ClientPortal() {
                     ))}
                 </nav>
                 <div className="mt-auto pt-4">
-                    <p className="truncate px-2 text-sm font-medium">{CLIENT_ACCOUNT.name}</p>
-                    <p className="px-2 text-xs text-muted-foreground">{CLIENT_ACCOUNT.role}</p>
+                    <p className="truncate px-2 text-sm font-medium">{account.name}</p>
+                    <p className="px-2 text-xs text-muted-foreground">Client · {clientLabel}</p>
                     <button
                         onClick={logout}
                         className="mt-2 flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-danger-text hover:bg-danger-tint"
@@ -292,6 +317,11 @@ export function ClientPortal() {
                             </div>
                             <section className="rounded-2xl border bg-card p-5 shadow-card">
                                 <h2 className="font-semibold">Detail content plan</h2>
+                                {openPlan.description && (
+                                    <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                                        {openPlan.description}
+                                    </p>
+                                )}
                                 <DataGrid
                                     rows={[
                                         ["Tanggal mulai", fullDate(openPlan.periodStart)],
@@ -313,7 +343,7 @@ export function ClientPortal() {
                     ) : (
                         <>
                             <h1 className="text-2xl font-semibold tracking-tight">
-                                {section === "Ringkasan" ? `Halo, ${CLIENT_ACCOUNT.name}` : section}
+                                {section === "Ringkasan" ? `Halo, ${account.name}` : section}
                             </h1>
                             {section === "Ringkasan" && (
                                 <>
@@ -345,9 +375,14 @@ export function ClientPortal() {
                                     )}
                                 </div>
                             )}
-                            {section === "Meta Ads" && (
-                                <MetaAdsView ads={demoData.clientMetaAds} onShowDetails={setDetail} />
-                            )}
+                            {section === "Meta Ads" &&
+                                (account.clientId === "bestkids" ? (
+                                    <MetaAdsView ads={demoData.clientMetaAds} onShowDetails={setDetail} />
+                                ) : (
+                                    <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground shadow-card">
+                                        Akun Meta Ads untuk {clientLabel} belum dihubungkan. Hubungi tim Haltev.
+                                    </p>
+                                ))}
                             {section === "Perlu Review" && (
                                 <>
                                     <h2 className="font-semibold">Content plan</h2>

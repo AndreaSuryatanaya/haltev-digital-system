@@ -31,9 +31,9 @@ import logo from "@/assets/haltev.png";
 import { ADS_MAX, ADS_MIN, adsForRange } from "@/demo/ads-range";
 import demoData from "@/demo/data.json";
 import { PlanView, type Submission } from "@/demo/plan-view";
-import { ADMIN_SESSION_KEY } from "@/demo/session";
+import { ADMIN_ACCOUNT, ADMIN_SESSION_KEY } from "@/demo/session";
 import type { Asset } from "@/demo/assets";
-import { useDemoStore, type DemoItem } from "@/demo/store";
+import { useDemoStore, type DemoAccount, type DemoItem } from "@/demo/store";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
@@ -59,6 +59,7 @@ const formatPlanDate = (date: string) =>
     new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(
         new Date(`${date}T12:00:00`),
     );
+type DemoClient = (typeof demoData.clients)[number];
 export type DetailRecord = { title: string; subtitle?: string; rows: { label: string; value: string }[] };
 
 export function DemoDashboard() {
@@ -66,6 +67,8 @@ export function DemoDashboard() {
     const [sessionReady, setSessionReady] = useState(false);
     const [section, setSection] = useState<Section>("Ringkasan");
     const {
+        accounts,
+        setAccounts,
         clients,
         plans,
         items: contentItems,
@@ -80,7 +83,8 @@ export function DemoDashboard() {
     const [query, setQuery] = useState("");
     const [mobileNav, setMobileNav] = useState(false);
     const [profileMenu, setProfileMenu] = useState(false);
-    const [createDialog, setCreateDialog] = useState<"client" | "plan" | null>(null);
+    const [createDialog, setCreateDialog] = useState<"client" | "plan" | "account" | null>(null);
+    const [accountNotice, setAccountNotice] = useState<{ email: string; password: string; client: string } | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
     const [detailRecord, setDetailRecord] = useState<DetailRecord | null>(null);
     useEffect(() => {
@@ -119,6 +123,13 @@ export function DemoDashboard() {
         setMobileNav(false);
         setCreateDialog(null);
         setOpenPlanId(null);
+        setAccountNotice(null);
+    };
+    const addAccount = (input: { clientId: string; name: string; email: string; password: string }) => {
+        setAccounts((current) => [...current, input]);
+        setAccountNotice({ email: input.email, password: input.password, client: clientName(input.clientId) });
+        setSection("Tim");
+        setCreateDialog(null);
     };
     const addClient = (input: { name: string; category: string; contact: string; email: string }) => {
         const id = `client-${Date.now()}`;
@@ -144,6 +155,7 @@ export function DemoDashboard() {
         periodStart: string;
         periodEnd: string;
         count: number;
+        description: string;
     }) => {
         const id = `plan-${Date.now()}`;
         const plan = {
@@ -155,6 +167,7 @@ export function DemoDashboard() {
             periodEnd: input.periodEnd,
             status: "Draft",
             count: input.count,
+            description: input.description,
             progress: 0,
         };
         setPlans((current) => [plan, ...current]);
@@ -208,7 +221,8 @@ export function DemoDashboard() {
                 { label: "Tanggal tayang", value: formatPlanDate(item.date) },
                 { label: "Waktu", value: item.time },
                 { label: "Format", value: item.format },
-                { label: "Pilar konten", value: item.pillar },
+                { label: "Kategori", value: item.pillar },
+                ...(item.description ? [{ label: "Deskripsi", value: item.description }] : []),
                 { label: "Platform", value: item.channel },
                 { label: "Status", value: item.status },
                 ...(item.revisionNote ? [{ label: "Catatan revisi", value: item.revisionNote }] : []),
@@ -587,6 +601,8 @@ export function DemoDashboard() {
                             clients={clients}
                             defaultClientId={clientId === "all" ? (clients[0]?.id ?? "") : clientId}
                             onClose={() => setCreateDialog(null)}
+                            accounts={accounts}
+                            onCreateAccount={addAccount}
                             onCreateClient={addClient}
                             onCreatePlan={addPlan}
                         />
@@ -630,12 +646,12 @@ export function DemoDashboard() {
                                     ))}
                                 </select>
                                 <button
-                                    onClick={() => setCreateDialog(section === "Client" ? "client" : "plan")}
+                                    onClick={() => setCreateDialog(section === "Client" ? "client" : section === "Tim" ? "account" : "plan")}
                                     className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white hover:bg-primary-hover"
                                 >
                                     <Plus size={16} />
                                     <span className="hidden sm:inline">
-                                        {section === "Client" ? "Tambah client" : "Buat content plan"}
+                                        {section === "Client" ? "Tambah client" : section === "Tim" ? "Tambah akun client" : "Buat content plan"}
                                     </span>
                                     <span className="sm:hidden">Tambah</span>
                                 </button>
@@ -837,7 +853,12 @@ export function DemoDashboard() {
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <div className="mt-5 flex items-center justify-between text-xs">
+                                                {plan.description && (
+                                                <p className="mt-3 line-clamp-2 whitespace-pre-wrap text-sm text-muted-foreground">
+                                                    {plan.description}
+                                                </p>
+                                            )}
+                                            <div className="mt-5 flex items-center justify-between text-xs">
                                                     <span className="text-muted-foreground">
                                                         {plan.count} konten direncanakan
                                                     </span>
@@ -928,6 +949,16 @@ export function DemoDashboard() {
                                 </div>
                             </section>
                         )}
+                        {section === "Tim" && accountNotice && (
+                            <div role="status" className="rounded-2xl border border-success/20 bg-success-tint p-4 text-sm text-success-text">
+                                <p className="font-medium">Akun client untuk {accountNotice.client} berhasil dibuat.</p>
+                                <p className="mt-1">
+                                    Email: <strong>{accountNotice.email}</strong> · Password:{" "}
+                                    <strong className="font-mono">{accountNotice.password}</strong>
+                                </p>
+                                <p className="mt-1 text-xs">Salin sekarang; password tidak ditampilkan lagi.</p>
+                            </div>
+                        )}
                         {section === "Tim" && (
                             <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
                                 <div className="border-b px-5 py-4">
@@ -974,6 +1005,34 @@ export function DemoDashboard() {
                                                 </span>
                                             </button>
                                         ))}
+                                    {accounts
+                                        .filter((account) =>
+                                            `${account.name} ${account.email} ${clientName(account.clientId)}`
+                                                .toLowerCase()
+                                                .includes(query.toLowerCase()),
+                                        )
+                                        .map((account) => (
+                                            <div key={account.email} className="flex items-center gap-3 px-5 py-4">
+                                                <span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
+                                                    {account.name
+                                                        .split(" ")
+                                                        .map((word) => word[0])
+                                                        .slice(0, 2)
+                                                        .join("")
+                                                        .toUpperCase()}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-medium">{account.name}</p>
+                                                    <p className="truncate text-xs text-muted-foreground">{account.email}</p>
+                                                </div>
+                                                <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
+                                                    {clientName(account.clientId)}
+                                                </span>
+                                                <span className="min-w-28 text-right text-xs text-muted-foreground">
+                                                    Akun client
+                                                </span>
+                                            </div>
+                                        ))}
                                 </div>
                             </section>
                         )}
@@ -994,13 +1053,17 @@ export function DemoDashboard() {
 
 function CreateForm({
     mode,
+    accounts,
+    onCreateAccount,
     clients,
     defaultClientId,
     onClose,
     onCreateClient,
     onCreatePlan,
 }: {
-    mode: "client" | "plan";
+    mode: "client" | "plan" | "account";
+    accounts: DemoAccount[];
+    onCreateAccount: (input: { clientId: string; name: string; email: string; password: string }) => void;
     clients: typeof demoData.clients;
     defaultClientId: string;
     onClose: () => void;
@@ -1011,12 +1074,28 @@ function CreateForm({
         periodStart: string;
         periodEnd: string;
         count: number;
+        description: string;
     }) => void;
 }) {
-    const title = mode === "client" ? "Tambah client" : "Buat content plan";
+    const [error, setError] = useState("");
+    const title = { client: "Tambah client", plan: "Buat content plan", account: "Tambah akun client" }[mode];
     function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
+        if (mode === "account") {
+            const email = String(form.get("email")).trim().toLowerCase();
+            if (email === ADMIN_ACCOUNT.email || accounts.some((account) => account.email.toLowerCase() === email)) {
+                setError("Email ini sudah dipakai akun lain.");
+                return;
+            }
+            onCreateAccount({
+                clientId: String(form.get("clientId")),
+                name: String(form.get("name")).trim(),
+                email,
+                password: String(form.get("password")),
+            });
+            return;
+        }
         if (mode === "client") {
             onCreateClient({
                 name: String(form.get("name")).trim(),
@@ -1032,6 +1111,7 @@ function CreateForm({
             periodStart: String(form.get("periodStart")),
             periodEnd: String(form.get("periodEnd")),
             count: Number(form.get("count")),
+            description: String(form.get("description")).trim(),
         });
     }
 
@@ -1047,7 +1127,11 @@ function CreateForm({
             <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
                 <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    {mode === "client" ? "Tambahkan client ke workspace." : "Susun rencana konten baru untuk client."}
+                    {mode === "client"
+                        ? "Tambahkan client ke workspace."
+                        : mode === "account"
+                          ? "Buat akun supaya client bisa masuk ke portal dan mereview konten."
+                          : "Susun rencana konten baru untuk client."}
                 </p>
                 <form onSubmit={submit} className="mt-6 space-y-4">
                     {mode === "client" ? (
@@ -1073,6 +1157,8 @@ function CreateForm({
                                 </FormField>
                             </div>
                         </>
+                    ) : mode === "account" ? (
+                        <AccountFields clients={clients} defaultClientId={defaultClientId} />
                     ) : (
                         <>
                             <FormField label="Client">
@@ -1113,6 +1199,14 @@ function CreateForm({
                                     />
                                 </FormField>
                             </div>
+                            <FormField label="Deskripsi">
+                                <textarea
+                                    name="description"
+                                    rows={4}
+                                    placeholder="Tujuan, target audiens, tema, atau catatan untuk plan ini"
+                                    className="select h-auto py-2"
+                                />
+                            </FormField>
                             <FormField label="Target jumlah konten">
                                 <input
                                     name="count"
@@ -1126,6 +1220,11 @@ function CreateForm({
                             </FormField>
                         </>
                     )}
+                    {error && (
+                        <p role="alert" className="rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger-text">
+                            {error}
+                        </p>
+                    )}
                     <div className="flex justify-end gap-2 border-t pt-4">
                         <button
                             type="button"
@@ -1138,12 +1237,58 @@ function CreateForm({
                             type="submit"
                             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover"
                         >
-                            {mode === "client" ? "Simpan client" : "Buat content plan"}
+                            {mode === "client" ? "Simpan client" : mode === "account" ? "Buat akun" : "Buat content plan"}
                         </button>
                     </div>
                 </form>
             </section>
         </div>
+    );
+}
+
+function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; defaultClientId: string }) {
+    const [clientId, setClientId] = useState(defaultClientId);
+    const [password] = useState(() => crypto.randomUUID().replace(/-/g, "").slice(0, 10));
+    const client = clients.find((candidate) => candidate.id === clientId);
+    return (
+        <>
+            <FormField label="Client">
+                <select
+                    name="clientId"
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                    required
+                    className="select"
+                >
+                    {clients.map((candidate) => (
+                        <option key={candidate.id} value={candidate.id}>
+                            {candidate.name}
+                        </option>
+                    ))}
+                </select>
+            </FormField>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Nama pengguna">
+                    <input key={`n-${clientId}`} name="name" required defaultValue={client?.contact} className="select" />
+                </FormField>
+                <FormField label="Email login">
+                    <input
+                        key={`e-${clientId}`}
+                        name="email"
+                        type="email"
+                        required
+                        defaultValue={client?.email}
+                        className="select"
+                    />
+                </FormField>
+            </div>
+            <FormField label="Password (minimal 8 karakter)">
+                <input name="password" required minLength={8} defaultValue={password} className="select font-mono" />
+            </FormField>
+            <p className="text-xs text-muted-foreground">
+                Catat atau salin password ini dan berikan ke client. Setelah akun dibuat, password tidak ditampilkan lagi.
+            </p>
+        </>
     );
 }
 

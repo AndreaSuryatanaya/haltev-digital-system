@@ -1,4 +1,5 @@
 export const ADMIN_SESSION_KEY = "haltev-admin-session";
+export const CLIENT_EMAIL_KEY = "haltev-client-email";
 
 export const ADMIN_ACCOUNT = {
   email: "admin@haltev.local",

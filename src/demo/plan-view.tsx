@@ -6,7 +6,7 @@ import { AssetGallery } from "@/demo/asset-gallery";
 import { ASSET_MAX_MB, ASSET_TYPES, deleteAsset, saveAssets, type Asset } from "@/demo/assets";
 import type { DemoItem as Item, DemoPlan as Plan } from "@/demo/store";
 
-export type Submission = Pick<Item, "date" | "time" | "title" | "format" | "pillar" | "channel">;
+export type Submission = Pick<Item, "date" | "time" | "title" | "format" | "pillar" | "channel" | "description">;
 
 const FORMATS = ["Carousel", "Reels", "Static", "Story"];
 const CHANNELS = ["Instagram", "TikTok", "Facebook", "Instagram · TikTok", "Instagram · Facebook"];
@@ -72,6 +72,7 @@ export function PlanView({
             time: String(form.get("time")).replace(":", "."),
             format: String(form.get("format")),
             pillar: String(form.get("pillar")).trim(),
+            description: String(form.get("description")).trim(),
             channel: String(form.get("channel")),
         };
         const assets = await store(
@@ -79,6 +80,7 @@ export function PlanView({
         );
         if (!assets) return;
         (formElement.elements.namedItem("assets") as HTMLInputElement).value = "";
+        (formElement.elements.namedItem("description") as HTMLTextAreaElement).value = "";
         if (editing) {
             onUpdate(editing.id, input, assets);
             setAdded(`“${title}” dikirim ulang.`);
@@ -106,6 +108,11 @@ export function PlanView({
                 <p className="mt-1 text-sm text-muted-foreground">
                     {clientName} · {plan.period} · {plan.status}
                 </p>
+                {plan.description && (
+                    <p className="mt-3 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                        {plan.description}
+                    </p>
+                )}
                 {plan.revisionNote && (
                     <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-warning-tint p-3 text-sm text-warning-text">
                         <strong>Revisi dari client:</strong> {plan.revisionNote}
@@ -162,8 +169,18 @@ export function PlanView({
                         </label>
                     </div>
                     <label className="block space-y-1.5">
-                        <span className="text-sm font-medium">Pilar konten</span>
+                        <span className="text-sm font-medium">Kategori</span>
                         <input name="pillar" required defaultValue={editing?.pillar} placeholder="Contoh: Education" className="select" />
+                    </label>
+                    <label className="block space-y-1.5">
+                        <span className="text-sm font-medium">Deskripsi</span>
+                        <textarea
+                            name="description"
+                            rows={4}
+                            defaultValue={editing?.description}
+                            placeholder="Konsep, caption, atau arahan untuk konten ini"
+                            className="select h-auto py-2"
+                        />
                     </label>
                     <label className="block space-y-1.5">
                         <span className="text-sm font-medium">
@@ -224,6 +241,11 @@ export function PlanView({
                                     <p className="mt-0.5 text-xs text-muted-foreground">
                                         {item.format} · {item.pillar} · {item.channel}
                                     </p>
+                                    {item.description && (
+                                        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                                            {item.description}
+                                        </p>
+                                    )}
                                     <AssetGallery
                                         assets={item.assets}
                                         onRemove={(asset) => {

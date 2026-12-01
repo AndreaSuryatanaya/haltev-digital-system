@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Sparkles } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
-import { ADMIN_ACCOUNT, ADMIN_SESSION_KEY, CLIENT_ACCOUNT } from "@/demo/session";
+import { ADMIN_ACCOUNT, ADMIN_SESSION_KEY, CLIENT_ACCOUNT, CLIENT_EMAIL_KEY } from "@/demo/session";
+import { readAccounts } from "@/demo/store";
 
 export function DemoLogin() {
   const router = useRouter();
@@ -19,15 +20,16 @@ export function DemoLogin() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const role = [
-      { role: "admin", account: ADMIN_ACCOUNT },
-      { role: "client", account: CLIENT_ACCOUNT },
-    ].find(({ account }) => email.trim().toLowerCase() === account.email && password === account.password)?.role;
+    const typed = email.trim().toLowerCase();
+    const isAdmin = typed === ADMIN_ACCOUNT.email && password === ADMIN_ACCOUNT.password;
+    const client = readAccounts().find((account) => account.email.toLowerCase() === typed && account.password === password);
+    const role = isAdmin ? "admin" : client ? "client" : null;
     if (!role) {
       setError("Email atau password tidak sesuai.");
       return;
     }
     localStorage.setItem(ADMIN_SESSION_KEY, role);
+    if (client && !isAdmin) localStorage.setItem(CLIENT_EMAIL_KEY, client.email);
     router.replace("/");
     router.refresh();
   }
