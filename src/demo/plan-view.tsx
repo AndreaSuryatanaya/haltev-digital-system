@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AssetGallery } from "@/demo/asset-gallery";
+import { ConfirmDelete } from "@/demo/confirm-delete";
 import { ASSET_MAX_MB, ASSET_TYPES, deleteAsset, saveAssets, type Asset } from "@/demo/assets";
 import type { DemoItem as Item, DemoPlan as Plan } from "@/demo/store";
 
@@ -23,6 +24,7 @@ export function PlanView({
     onSubmit,
     onUpdate,
     onAssets,
+    onDeleteItem,
     onSend,
     onClose,
 }: {
@@ -32,6 +34,7 @@ export function PlanView({
     onSubmit: (input: Submission, assets: Asset[]) => void;
     onUpdate: (id: string, input: Submission, assets: Asset[]) => void;
     onAssets: (id: string, assets: Asset[]) => void;
+    onDeleteItem: (id: string) => void;
     onSend: () => void;
     onClose: () => void;
 }) {
@@ -83,7 +86,7 @@ export function PlanView({
         (formElement.elements.namedItem("description") as HTMLTextAreaElement).value = "";
         if (editing) {
             onUpdate(editing.id, input, assets);
-            setAdded(`“${title}” dikirim ulang.`);
+            setAdded(`“${title}” disimpan.`);
             setEditing(null);
             return;
         }
@@ -129,7 +132,7 @@ export function PlanView({
                 )}
 
                 <form key={editing?.id ?? "new"} onSubmit={submit} className="mt-5 space-y-4 rounded-xl bg-surface-2 p-4">
-                    <h3 className="text-sm font-semibold">{editing ? "Perbaiki brief" : "Ajukan konten"}</h3>
+                    <h3 className="text-sm font-semibold">{editing ? "Edit brief" : "Ajukan konten"}</h3>
                     <label className="block space-y-1.5">
                         <span className="text-sm font-medium">Judul konten</span>
                         <input name="title" required autoFocus defaultValue={editing?.title} placeholder="Judul atau ide konten" className="select" />
@@ -220,7 +223,7 @@ export function PlanView({
                             disabled={saving}
                             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover"
                         >
-                            {editing ? "Kirim ulang brief" : "Tambah pengajuan"}
+                            {editing ? "Simpan perubahan" : "Tambah pengajuan"}
                         </button>
                     </div>
                 </form>
@@ -249,7 +252,6 @@ export function PlanView({
                                     <AssetGallery
                                         assets={item.assets}
                                         onRemove={(asset) => {
-                                            if (!window.confirm(`Hapus ${asset.name}?`)) return;
                                             onAssets(item.id, (item.assets ?? []).filter((a) => a.id !== asset.id));
                                             void deleteAsset(asset.id);
                                         }}
@@ -271,6 +273,37 @@ export function PlanView({
                                             }}
                                         />
                                     </label>
+                                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                                        {["Produksi", "Tayang"].includes(item.status) ? (
+                                            <span className="text-xs text-muted-foreground">
+                                                Terkunci: sudah {item.status.toLowerCase()}
+                                            </span>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditing(item);
+                                                    setDate(item.date);
+                                                    setAdded("");
+                                                    window.scrollTo({ top: 0, behavior: "smooth" });
+                                                }}
+                                                className="text-xs font-medium text-primary hover:underline"
+                                            >
+                                                Edit brief
+                                            </button>
+                                        )}
+                                        <ConfirmDelete
+                                            message={
+                                                item.status === "Menunggu review" || item.status === "Brief disetujui"
+                                                    ? "Hapus brief ini? Client sudah melihatnya."
+                                                    : "Hapus brief ini?"
+                                            }
+                                            onConfirm={() => {
+                                                if (editing?.id === item.id) setEditing(null);
+                                                onDeleteItem(item.id);
+                                            }}
+                                        />
+                                    </div>
                                     {item.revisionNote && (
                                         <div className="mt-2 rounded-xl bg-warning-tint p-3 text-xs text-warning-text">
                                             <p className="whitespace-pre-wrap break-words">

@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- sumbernya blob URL lokal, bukan gambar yang bisa dioptimasi */
 import { useEffect, useState } from "react";
 import { loadAsset, type Asset } from "@/demo/assets";
+import { ConfirmDelete } from "@/demo/confirm-delete";
 
 export function AssetGallery({ assets, onRemove }: { assets?: Asset[]; onRemove?: (asset: Asset) => void }) {
     if (!assets?.length) return null;
@@ -14,11 +15,7 @@ export function AssetGallery({ assets, onRemove }: { assets?: Asset[]; onRemove?
                     <p className="mt-1 truncate text-muted-foreground" title={asset.name}>
                         {asset.name}
                     </p>
-                    {onRemove && (
-                        <button type="button" onClick={() => onRemove(asset)} className="font-medium text-danger-text">
-                            Hapus
-                        </button>
-                    )}
+                    {onRemove && <ConfirmDelete message="Hapus file ini?" onConfirm={() => onRemove(asset)} />}
                 </li>
             ))}
         </ul>

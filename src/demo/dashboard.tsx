@@ -32,8 +32,9 @@ import { ADS_MAX, ADS_MIN, adsForRange } from "@/demo/ads-range";
 import demoData from "@/demo/data.json";
 import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_ACCOUNT, ADMIN_SESSION_KEY } from "@/demo/session";
-import type { Asset } from "@/demo/assets";
-import { CLIENT_ROLES, useDemoStore, type ClientRole, type DemoAccount, type DemoItem } from "@/demo/store";
+import { deleteAsset, type Asset } from "@/demo/assets";
+import { ConfirmDelete } from "@/demo/confirm-delete";
+import { CLIENT_ROLES, useDemoStore, type ClientRole, type DemoAccount, type DemoItem, type DemoPlan } from "@/demo/store";
 
 type Section = "Ringkasan" | "Client" | "Content Plan" | "Meta Ads" | "Tim" | "Pengaturan";
 const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
@@ -91,6 +92,7 @@ export function DemoDashboard() {
         role: ClientRole;
     } | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const [editing, setEditing] = useState<{ mode: "client" | "plan" | "account"; id: string } | null>(null);
     const [contentFilterOpen, setContentFilterOpen] = useState(false);
     const [contentFilter, setContentFilter] = useState({ status: "", format: "", channel: "" });
     const [detailRecord, setDetailRecord] = useState<DetailRecord | null>(null);
@@ -103,7 +105,7 @@ export function DemoDashboard() {
     }, [router]);
     useEffect(() => {
         window.scrollTo(0, 0);
-    }, [createDialog, openPlanId]);
+    }, [createDialog, editing, openPlanId]);
     const clientName = (id: string) => clients.find((client) => client.id === id)?.name ?? "Client";
     const items = contentItems.filter(
         (item) =>
@@ -116,7 +118,7 @@ export function DemoDashboard() {
         { key: "channel", label: "Platform" },
     ] as const;
     const listItems = items.filter((item) => filterFields.every(({ key }) => !contentFilter[key] || item[key] === contentFilter[key]));
-    const activeFilters = filterFields.filter(({ key }) => contentFilter[key]).length;
+    const activeFilters = filterFields.filter(({ key }) => contentFilter[key]).length + (clientId === "all" ? 0 : 1);
     const clientPlan = (id: string) =>
         plans.find((plan) => plan.clientId === id && plan.status !== "Draft") ??
         plans.find((plan) => plan.clientId === id) ?? {
@@ -130,12 +132,23 @@ export function DemoDashboard() {
             count: 0,
             progress: 0,
         };
+    const editRecord = createDialog
+        ? undefined
+        : editing?.mode === "client"
+          ? clients.find((client) => client.id === editing.id)
+          : editing?.mode === "plan"
+            ? plans.find((plan) => plan.id === editing.id)
+            : editing?.mode === "account"
+              ? accounts.find((account) => account.email === editing.id)
+              : undefined;
+    const formMode = createDialog ?? (editRecord ? editing!.mode : null);
     const notifications = allNotifications.filter((notification) => !notification.clientId);
     const unreadNotifications = notifications.filter((notification) => !notification.read).length;
     const go = (name: Section) => {
         setSection(name);
         setMobileNav(false);
         setCreateDialog(null);
+        setEditing(null);
         setOpenPlanId(null);
         setAccountNotice(null);
     };
@@ -205,6 +218,86 @@ export function DemoDashboard() {
             ...current,
         ]);
     };
+    const notifyClient = (target: string, title: string, description: string) =>
+        setNotifications((current) => [
+            { id: `notice-client-${Date.now()}-${Math.random()}`, clientId: target, title, description, time: "Baru saja", read: false },
+            ...current,
+        ]);
+    const dropAssets = (list: DemoItem[]) =>
+        list.forEach((item) => item.assets?.forEach((asset) => void deleteAsset(asset.id).catch(() => {})));
+
+    const updateClient = (id: string, input: { name: string; category: string; contact: string; email: string }) => {
+        setClients((current) => current.map((client) => (client.id === id ? { ...client, ...input } : client)));
+        setEditing(null);
+    };
+    const deleteClient = (id: string) => {
+        dropAssets(contentItems.filter((item) => item.clientId === id));
+        setContentItems((current) => current.filter((item) => item.clientId !== id));
+        setPlans((current) => current.filter((plan) => plan.clientId !== id));
+        setAccounts((current) => current.filter((account) => account.clientId !== id));
+        setNotifications((current) => current.filter((notification) => notification.clientId !== id));
+        setClients((current) => current.filter((client) => client.id !== id));
+        if (clientId === id) setClientId("all");
+    };
+    const updatePlan = (
+        id: string,
+        input: { title: string; periodStart: string; periodEnd: string; count: number; description: string },
+    ) => {
+        const plan = plans.find((p) => p.id === id);
+        if (!plan) return;
+        // Periode atau target berubah pada plan yang sudah dikirim: client perlu menyetujui ulang.
+        const scopeChanged =
+            plan.periodStart !== input.periodStart || plan.periodEnd !== input.periodEnd || plan.count !== input.count;
+        const needsReview = scopeChanged && plan.status !== "Draft";
+        setPlans((current) =>
+            current.map((p) =>
+                p.id === id
+                    ? {
+                          ...p,
+                          ...input,
+                          period: `${formatPlanDate(input.periodStart)} – ${formatPlanDate(input.periodEnd)}`,
+                          status: needsReview ? "Menunggu review" : p.status,
+                          revisionNote: scopeChanged ? undefined : p.revisionNote,
+                      }
+                    : p,
+            ),
+        );
+        if (plan.status !== "Draft")
+            notifyClient(
+                plan.clientId,
+                needsReview ? "Content plan diubah, mohon review ulang" : "Content plan diperbarui",
+                `${input.title} telah diperbarui oleh Haltev.`,
+            );
+        setEditing(null);
+    };
+    const deletePlan = (id: string) => {
+        const plan = plans.find((p) => p.id === id);
+        if (!plan) return;
+        dropAssets(contentItems.filter((item) => item.planId === id));
+        setContentItems((current) => current.filter((item) => item.planId !== id));
+        setPlans((current) => current.filter((p) => p.id !== id));
+        if (plan.status !== "Draft")
+            notifyClient(plan.clientId, "Content plan dihapus", `${plan.title} dihapus oleh Haltev.`);
+        if (openPlanId === id) setOpenPlanId(null);
+    };
+    const deleteItem = (id: string) => {
+        const item = contentItems.find((i) => i.id === id);
+        if (!item) return;
+        dropAssets([item]);
+        setContentItems((current) => current.filter((i) => i.id !== id));
+        if (item.status !== "Draft") notifyClient(item.clientId, "Brief dihapus", `${item.title} dihapus oleh Haltev.`);
+    };
+    const updateAccount = (email: string, input: Required<DemoAccount>) => {
+        const old = accounts.find((account) => account.email === email);
+        if (!old) return;
+        const password = input.password || old.password;
+        setAccounts((current) => current.map((account) => (account.email === email ? { ...input, password } : account)));
+        if (input.password)
+            setAccountNotice({ email: input.email, password, client: clientName(input.clientId), role: input.role });
+        setEditing(null);
+    };
+    const deleteAccount = (email: string) => setAccounts((current) => current.filter((account) => account.email !== email));
+
     const markNotificationRead = (id: string) =>
         setNotifications((current) =>
             current.map((notification) => (notification.id === id ? { ...notification, read: true } : notification)),
@@ -306,24 +399,15 @@ export function DemoDashboard() {
                               ...i,
                               ...input,
                               assets: [...(i.assets ?? []), ...assets],
-                              status: "Menunggu review",
+                              status: i.status === "Draft" ? "Draft" : "Menunggu review",
                               revisionNote: undefined,
                           }
                         : i,
                 )
                 .sort((x, y) => x.date.localeCompare(y.date)),
         );
-        setNotifications((current) => [
-            {
-                id: `notice-client-revised-${Date.now()}`,
-                clientId: item.clientId,
-                title: "Brief sudah diperbaiki",
-                description: `${input.title} menunggu persetujuan kamu.`,
-                time: "Baru saja",
-                read: false,
-            },
-            ...current,
-        ]);
+        if (item.status !== "Draft")
+            notifyClient(item.clientId, "Brief diperbarui", `${input.title} menunggu persetujuan kamu.`);
     };
     // Asset berubah berarti konten berubah: brief yang sudah disetujui harus ditinjau ulang.
     const setItemAssets = (itemId: string, assets: Asset[]) => {
@@ -613,17 +697,21 @@ export function DemoDashboard() {
                 </header>
 
                 <main className="mx-auto max-w-[1440px] space-y-6 p-4 pb-24 md:p-8">
-                    {createDialog ? (
+                    {formMode ? (
                         <CreateForm
-                            key={createDialog}
-                            mode={createDialog}
+                            key={`${formMode}-${editRecord ? editing?.id : "new"}`}
+                            mode={formMode}
+                            initial={editRecord}
                             clients={clients}
                             defaultClientId={clientId === "all" ? (clients[0]?.id ?? "") : clientId}
-                            onClose={() => setCreateDialog(null)}
-                            accounts={accounts}
-                            onCreateAccount={addAccount}
-                            onCreateClient={addClient}
-                            onCreatePlan={addPlan}
+                            onClose={() => {
+                                setCreateDialog(null);
+                                setEditing(null);
+                            }}
+                            accounts={accounts.filter((account) => account.email !== editing?.id || !editRecord)}
+                            onCreateAccount={editRecord ? (input) => updateAccount(editing!.id, input) : addAccount}
+                            onCreateClient={editRecord ? (input) => updateClient(editing!.id, input) : addClient}
+                            onCreatePlan={editRecord ? (input) => updatePlan(editing!.id, input) : addPlan}
                         />
                     ) : openPlan ? (
                         <PlanView
@@ -634,6 +722,7 @@ export function DemoDashboard() {
                             onSubmit={(input, assets) => addContent(openPlan, input, assets)}
                                 onUpdate={updateContent}
                                 onAssets={setItemAssets}
+                                onDeleteItem={deleteItem}
                                 onSend={() => sendPlan(openPlan)}
                             onClose={() => setOpenPlanId(null)}
                         />
@@ -832,12 +921,25 @@ export function DemoDashboard() {
                                                 .includes(query.toLowerCase()),
                                     )
                                     .map((client) => (
-                                        <ClientCard
-                                            key={client.id}
-                                            client={client}
-                                            plan={clientPlan(client.id)}
-                                            onClick={() => showClientDetails(client)}
-                                        />
+                                        <div key={client.id}>
+                                            <ClientCard
+                                                client={client}
+                                                plan={clientPlan(client.id)}
+                                                onClick={() => showClientDetails(client)}
+                                            />
+                                            <div className="mt-2 flex flex-wrap items-center gap-3 px-1">
+                                                <button
+                                                    onClick={() => setEditing({ mode: "client", id: client.id })}
+                                                    className="text-xs font-medium text-primary hover:underline"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <ConfirmDelete
+                                                    message={`Hapus ${client.name} beserta ${plans.filter((p) => p.clientId === client.id).length} plan, ${contentItems.filter((i) => i.clientId === client.id).length} konten, dan akun login-nya?`}
+                                                    onConfirm={() => deleteClient(client.id)}
+                                                />
+                                            </div>
+                                        </div>
                                     ))}
                             </section>
                         )}
@@ -889,12 +991,24 @@ export function DemoDashboard() {
                                                         style={{ width: `${plan.progress}%` }}
                                                     />
                                                 </div>
-                                                <button
-                                                    onClick={() => setOpenPlanId(plan.id)}
-                                                    className="mt-4 text-xs font-medium text-primary hover:underline"
-                                                >
-                                                    Lihat detail <ArrowRight size={13} className="ml-1 inline" />
-                                                </button>
+                                                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                                                    <button
+                                                        onClick={() => setOpenPlanId(plan.id)}
+                                                        className="text-xs font-medium text-primary hover:underline"
+                                                    >
+                                                        Lihat detail <ArrowRight size={13} className="ml-1 inline" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setEditing({ mode: "plan", id: plan.id })}
+                                                        className="text-xs font-medium text-primary hover:underline"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <ConfirmDelete
+                                                        message={`Hapus plan ini beserta ${contentItems.filter((i) => i.planId === plan.id).length} brief di dalamnya?`}
+                                                        onConfirm={() => deletePlan(plan.id)}
+                                                    />
+                                                </div>
                                             </article>
                                         ))}
                                 </div>
@@ -921,6 +1035,21 @@ export function DemoDashboard() {
                                 </div>
                                 {contentFilterOpen && (
                                     <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
+                                        <label className="flex items-center gap-2 text-xs">
+                                            Client
+                                            <select
+                                                value={clientId}
+                                                onChange={(event) => setClientId(event.target.value)}
+                                                className="select h-9 w-auto"
+                                            >
+                                                <option value="all">Semua</option>
+                                                {clients.map((client) => (
+                                                    <option key={client.id} value={client.id}>
+                                                        {client.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
                                         {filterFields.map(({ key, label }) => (
                                             <label key={key} className="flex items-center gap-2 text-xs">
                                                 {label}
@@ -942,7 +1071,10 @@ export function DemoDashboard() {
                                             </label>
                                         ))}
                                         <button
-                                            onClick={() => setContentFilter({ status: "", format: "", channel: "" })}
+                                            onClick={() => {
+                                                setContentFilter({ status: "", format: "", channel: "" });
+                                                setClientId("all");
+                                            }}
                                             className="text-xs font-medium text-primary"
                                         >
                                             Reset
@@ -1071,7 +1203,7 @@ export function DemoDashboard() {
                                                 .includes(query.toLowerCase()),
                                         )
                                         .map((account) => (
-                                            <div key={account.email} className="flex items-center gap-3 px-5 py-4">
+                                            <div key={account.email} className="flex flex-wrap items-center gap-3 px-5 py-4">
                                                 <span className="grid size-10 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
                                                     {account.name
                                                         .split(" ")
@@ -1093,8 +1225,20 @@ export function DemoDashboard() {
                                                 <span className="hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs sm:block">
                                                     {clientName(account.clientId)}
                                                 </span>
-                                                <span className="min-w-28 text-right text-xs text-muted-foreground">
+                                                <span className="min-w-16 text-right text-xs text-muted-foreground">
                                                     {account.role ?? "Staf"}
+                                                </span>
+                                                <span className="flex items-center gap-3">
+                                                    <button
+                                                        onClick={() => setEditing({ mode: "account", id: account.email })}
+                                                        className="text-xs font-medium text-primary hover:underline"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <ConfirmDelete
+                                                        message="Hapus akun ini? Pengguna tidak bisa masuk lagi."
+                                                        onConfirm={() => deleteAccount(account.email)}
+                                                    />
                                                 </span>
                                             </div>
                                         ))}
@@ -1118,6 +1262,7 @@ export function DemoDashboard() {
 
 function CreateForm({
     mode,
+    initial,
     accounts,
     onCreateAccount,
     clients,
@@ -1127,6 +1272,7 @@ function CreateForm({
     onCreatePlan,
 }: {
     mode: "client" | "plan" | "account";
+    initial?: DemoClient | DemoPlan | DemoAccount;
     accounts: DemoAccount[];
     onCreateAccount: (input: Required<DemoAccount>) => void;
     clients: typeof demoData.clients;
@@ -1143,7 +1289,11 @@ function CreateForm({
     }) => void;
 }) {
     const [error, setError] = useState("");
-    const title = { client: "Tambah client", plan: "Buat content plan", account: "Tambah akun client" }[mode];
+const isEdit = !!initial;
+    const edited = initial as Partial<DemoClient & DemoPlan & DemoAccount> | undefined;
+    const title = isEdit
+        ? { client: "Edit client", plan: "Edit content plan", account: "Edit akun client" }[mode]
+        : { client: "Tambah client", plan: "Buat content plan", account: "Tambah akun client" }[mode];
     function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -1162,6 +1312,10 @@ function CreateForm({
                 contactPerson: String(form.get("contactPerson")).trim(),
                 phone: String(form.get("phone")).trim(),
             });
+            return;
+        }
+        if (mode === "plan" && String(form.get("periodEnd")) < String(form.get("periodStart"))) {
+            setError("Tanggal selesai tidak boleh sebelum tanggal mulai.");
             return;
         }
         if (mode === "client") {
@@ -1195,7 +1349,9 @@ function CreateForm({
             <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
                 <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    {mode === "client"
+                    {isEdit
+                        ? "Ubah data lalu simpan."
+                        : mode === "client"
                         ? "Tambahkan client ke workspace."
                         : mode === "account"
                           ? "Buat akun supaya client bisa masuk ke portal dan mereview konten."
@@ -1205,20 +1361,21 @@ function CreateForm({
                     {mode === "client" ? (
                         <>
                             <FormField label="Nama client">
-                                <input name="name" required autoFocus placeholder="Nama client" className="select" />
+                                <input name="name" required autoFocus defaultValue={edited?.name} placeholder="Nama client" className="select" />
                             </FormField>
                             <FormField label="Kategori bisnis">
-                                <input name="category" required placeholder="Kategori bisnis" className="select" />
+                                <input name="category" required defaultValue={edited?.category} placeholder="Kategori bisnis" className="select" />
                             </FormField>
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <FormField label="Nama kontak">
-                                    <input name="contact" required placeholder="Nama PIC" className="select" />
+                                    <input name="contact" required defaultValue={edited?.contact} placeholder="Nama PIC" className="select" />
                                 </FormField>
                                 <FormField label="Email kontak">
                                     <input
                                         name="email"
                                         type="email"
                                         required
+                                        defaultValue={edited?.email}
                                         placeholder="nama@client.id"
                                         className="select"
                                     />
@@ -1226,23 +1383,35 @@ function CreateForm({
                             </div>
                         </>
                     ) : mode === "account" ? (
-                        <AccountFields clients={clients} defaultClientId={defaultClientId} />
+                        <AccountFields
+                            clients={clients}
+                            defaultClientId={edited?.clientId ?? defaultClientId}
+                            initial={initial as DemoAccount | undefined}
+                        />
                     ) : (
                         <>
                             <FormField label="Client">
-                                <select name="clientId" defaultValue={defaultClientId} required className="select">
+                                <select
+                                    name="clientId"
+                                    defaultValue={edited?.clientId ?? defaultClientId}
+                                    required
+                                    disabled={isEdit}
+                                    className="select"
+                                >
                                     {clients.map((client) => (
                                         <option key={client.id} value={client.id}>
                                             {client.name}
                                         </option>
                                     ))}
                                 </select>
+                                {isEdit && <input type="hidden" name="clientId" value={edited?.clientId} />}
                             </FormField>
                             <FormField label="Nama content plan">
                                 <input
                                     name="title"
                                     required
                                     autoFocus
+                                    defaultValue={edited?.title}
                                     placeholder="Nama content plan"
                                     className="select"
                                 />
@@ -1253,7 +1422,7 @@ function CreateForm({
                                         name="periodStart"
                                         type="date"
                                         required
-                                        defaultValue="2026-12-01"
+                                        defaultValue={edited?.periodStart ?? "2026-12-01"}
                                         className="select"
                                     />
                                 </FormField>
@@ -1262,7 +1431,7 @@ function CreateForm({
                                         name="periodEnd"
                                         type="date"
                                         required
-                                        defaultValue="2026-12-31"
+                                        defaultValue={edited?.periodEnd ?? "2026-12-31"}
                                         className="select"
                                     />
                                 </FormField>
@@ -1271,6 +1440,7 @@ function CreateForm({
                                 <textarea
                                     name="description"
                                     rows={4}
+                                    defaultValue={edited?.description}
                                     placeholder="Tujuan, target audiens, tema, atau catatan untuk plan ini"
                                     className="select h-auto py-2"
                                 />
@@ -1282,7 +1452,7 @@ function CreateForm({
                                     min="1"
                                     max="100"
                                     required
-                                    defaultValue="12"
+                                    defaultValue={edited?.count ?? 12}
                                     className="select"
                                 />
                             </FormField>
@@ -1305,7 +1475,7 @@ function CreateForm({
                             type="submit"
                             className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover"
                         >
-                            {mode === "client" ? "Simpan client" : mode === "account" ? "Buat akun" : "Buat content plan"}
+                            {isEdit ? "Simpan perubahan" : mode === "client" ? "Simpan client" : mode === "account" ? "Buat akun" : "Buat content plan"}
                         </button>
                     </div>
                 </form>
@@ -1314,7 +1484,15 @@ function CreateForm({
     );
 }
 
-function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; defaultClientId: string }) {
+function AccountFields({
+    clients,
+    defaultClientId,
+    initial,
+}: {
+    clients: DemoClient[];
+    defaultClientId: string;
+    initial?: DemoAccount;
+}) {
     const [clientId, setClientId] = useState(defaultClientId);
     const [password] = useState(() => crypto.randomUUID().replace(/-/g, "").slice(0, 10));
     const client = clients.find((candidate) => candidate.id === clientId);
@@ -1337,7 +1515,7 @@ function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; de
             </FormField>
             <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Nama pengguna">
-                    <input key={`n-${clientId}`} name="name" required defaultValue={client?.contact} className="select" />
+                    <input key={`n-${clientId}`} name="name" required defaultValue={initial?.name ?? client?.contact} className="select" />
                 </FormField>
                 <FormField label="Email login">
                     <input
@@ -1345,7 +1523,7 @@ function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; de
                         name="email"
                         type="email"
                         required
-                        defaultValue={client?.email}
+                        defaultValue={initial?.email ?? client?.email}
                         className="select"
                     />
                 </FormField>
@@ -1356,17 +1534,17 @@ function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; de
                         key={`c-${clientId}`}
                         name="contactPerson"
                         required
-                        defaultValue={client?.contact}
+                        defaultValue={initial?.contactPerson ?? client?.contact}
                         placeholder="Nama PIC yang bisa dihubungi"
                         className="select"
                     />
                 </FormField>
                 <FormField label="No. telepon / WhatsApp">
-                    <input name="phone" type="tel" placeholder="08xxxxxxxxxx" className="select" />
+                    <input name="phone" type="tel" defaultValue={initial?.phone} placeholder="08xxxxxxxxxx" className="select" />
                 </FormField>
             </div>
             <FormField label="Role">
-                <select name="role" defaultValue="Staf" className="select">
+                <select name="role" defaultValue={initial?.role ?? "Staf"} className="select">
                     {CLIENT_ROLES.map((role) => (
                         <option key={role}>{role}</option>
                     ))}
@@ -1375,8 +1553,14 @@ function AccountFields({ clients, defaultClientId }: { clients: DemoClient[]; de
             <p className="text-xs text-muted-foreground">
                 Owner dan Staf sama-sama bisa menyetujui dan meminta revisi.
             </p>
-            <FormField label="Password (minimal 8 karakter)">
-                <input name="password" required minLength={8} defaultValue={password} className="select font-mono" />
+            <FormField label={initial ? "Password baru (kosongkan jika tidak diganti)" : "Password (minimal 8 karakter)"}>
+                <input
+                    name="password"
+                    required={!initial}
+                    minLength={8}
+                    defaultValue={initial ? "" : password}
+                    className="select font-mono"
+                />
             </FormField>
             <p className="text-xs text-muted-foreground">
                 Catat atau salin password ini dan berikan ke client. Setelah akun dibuat, password tidak ditampilkan lagi.
