@@ -1,10 +1,5 @@
-import { redirect } from "next/navigation";
-import { NoAccess } from "@/components/shared/no-access";
-import { requireSession } from "@/lib/auth";
+import { DemoDashboard } from "@/demo/dashboard";
 
-export default async function Home() {
-  const session = await requireSession();
-  if (session.isAdmin) redirect("/admin");
-  if (session.membership) redirect("/portal");
-  return <NoAccess email={session.email} />;
+export default function Home() {
+  return <DemoDashboard />;
 }

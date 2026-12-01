@@ -4,6 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 // Next 16: `middleware` bernama `proxy`. Tugasnya hanya menyegarkan sesi dan menolak tamu.
 // Pemeriksaan peran ada di halaman/service (lib/auth) dan di RLS.
 export async function proxy(request: NextRequest) {
+  // Beranda adalah demo mandiri; jangan meminta sesi Supabase untuk menampilkannya.
+  if (request.nextUrl.pathname === "/") return NextResponse.next();
+
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
