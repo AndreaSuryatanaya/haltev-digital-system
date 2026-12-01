@@ -38,7 +38,8 @@ const nav: { name: Section; icon: typeof LayoutDashboard }[] = [
     { name: "Ringkasan", icon: LayoutDashboard },
     { name: "Client", icon: Users },
     { name: "Content Plan", icon: CalendarDays },
-    { name: "Perlu Review", icon: ListChecks },
+    // Disembunyikan sementara.
+    // { name: "Perlu Review", icon: ListChecks },
     { name: "Meta Ads", icon: BarChart3 },
     { name: "Tim", icon: Users },
     { name: "Pengaturan", icon: Settings2 },
