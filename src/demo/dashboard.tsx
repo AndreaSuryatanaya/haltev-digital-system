@@ -455,6 +455,17 @@ export function DemoDashboard() {
         );
     const setPreviewAssets = (itemId: string, assets: Asset[]) =>
         setContentItems((current) => current.map((i) => (i.id === itemId ? { ...i, assets } : i)));
+    // Setelah disetujui client: Produksi, lalu Tayang. Client diberi tahu di setiap langkah.
+    const advancePreview = (itemId: string, status: string) => {
+        const item = contentItems.find((i) => i.id === itemId);
+        if (!item) return;
+        setContentItems((current) => current.map((i) => (i.id === itemId ? { ...i, status } : i)));
+        notifyClient(
+            item.clientId,
+            status === PREVIEW.live ? "Konten sudah tayang" : "Konten masuk produksi",
+            status === PREVIEW.live ? `${item.title} sudah tayang.` : `${item.title} mulai diproduksi.`,
+        );
+    };
     const sendPreview = (itemId: string) => {
         const item = contentItems.find((i) => i.id === itemId);
         if (!item) return;
@@ -1252,6 +1263,7 @@ export function DemoDashboard() {
                                 onSave={savePreview}
                                 onAssets={setPreviewAssets}
                                 onSend={sendPreview}
+                                onStatus={advancePreview}
                                 onDelete={deleteItem}
                             />
                         )}

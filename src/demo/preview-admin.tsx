@@ -16,7 +16,14 @@ const TABS: [string, string][] = [
     ["Revisi", PREVIEW.revision],
     ["Menunggu client", PREVIEW.waiting],
     ["Disetujui", PREVIEW.approved],
+    ["Produksi", PREVIEW.production],
+    ["Tayang", PREVIEW.live],
 ];
+// Setelah preview disetujui: Disetujui, lalu Produksi, lalu Tayang (dijalankan admin Haltev).
+const NEXT: Record<string, { to: string; label: string }> = {
+    [PREVIEW.approved]: { to: PREVIEW.production, label: "Mulai produksi" },
+    [PREVIEW.production]: { to: PREVIEW.live, label: "Tandai tayang" },
+};
 
 const fullDate = (date: string) =>
     new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(
@@ -33,6 +40,7 @@ export function PreviewAdmin({
     onSave,
     onAssets,
     onSend,
+    onStatus,
     onDelete,
 }: {
     items: Item[];
@@ -41,6 +49,7 @@ export function PreviewAdmin({
     onSave: (id: string, patch: PreviewPatch, assets: Asset[]) => void;
     onAssets: (id: string, assets: Asset[]) => void;
     onSend: (id: string) => void;
+    onStatus: (id: string, status: string) => void;
     onDelete: (id: string) => void;
 }) {
     const [tab, setTab] = useState("");
@@ -231,9 +240,18 @@ export function PreviewAdmin({
                                 {editing.status === PREVIEW.waiting
                                     ? "Preview sedang direview client. Tunggu persetujuan atau revisi sebelum mengubahnya."
                                     : editing.status === PREVIEW.approved
-                                      ? "Preview sudah disetujui client."
+                                      ? "Preview sudah disetujui client. Lanjutkan ke produksi."
                                       : `Konten sudah ${editing.status.toLowerCase()} dan tidak bisa diubah.`}
                             </p>
+                            {NEXT[editing.status] && (
+                                <button
+                                    type="button"
+                                    onClick={() => onStatus(editing.id, NEXT[editing.status].to)}
+                                    className="h-9 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover"
+                                >
+                                    {NEXT[editing.status].label}
+                                </button>
+                            )}
                             <p>
                                 <strong>Goals:</strong> {editing.goal || "—"}
                             </p>
@@ -299,6 +317,14 @@ export function PreviewAdmin({
                         <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium ${statusClass(item.status)}`}>
                             {item.status}
                         </span>
+                        {NEXT[item.status] && (
+                            <button
+                                onClick={() => onStatus(item.id, NEXT[item.status].to)}
+                                className="h-8 rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary-hover"
+                            >
+                                {NEXT[item.status].label}
+                            </button>
+                        )}
                         <button
                             onClick={() => {
                                 setEditId(item.id);

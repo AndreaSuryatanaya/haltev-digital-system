@@ -18,6 +18,8 @@ export const PREVIEW = {
     waiting: "Preview menunggu review",
     revision: "Preview revisi diminta",
     approved: "Preview disetujui",
+    production: "Produksi",
+    live: "Tayang",
 } as const;
 export type DemoItem = (typeof demoData.items)[number] & {
     revisionNote?: string;
