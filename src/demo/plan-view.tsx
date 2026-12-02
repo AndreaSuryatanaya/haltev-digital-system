@@ -22,6 +22,7 @@ export function PlanView({
     onSubmit,
     onUpdate,
     movedCount,
+    locked,
     onDeleteItem,
     onSend,
     onClose,
@@ -33,6 +34,7 @@ export function PlanView({
     onSubmit: (input: Submission) => void;
     onUpdate: (id: string, input: Submission) => void;
     movedCount: number;
+    locked: boolean;
     onDeleteItem: (id: string) => void;
     onSend: () => void;
     onClose: () => void;
@@ -95,6 +97,12 @@ export function PlanView({
                 <p className="mt-1 text-sm text-muted-foreground">
                     {clientName} · {plan.period} · {plan.status}
                 </p>
+                {plan.status === "Draft" && (
+                    <p className="mt-3 rounded-xl bg-surface-2 p-3 text-sm text-muted-foreground">
+                        Plan ini masih Draft: brief di bawah <strong>belum terlihat oleh client</strong> sampai
+                        content plan dikirim.
+                    </p>
+                )}
                 {plan.description && (
                     <p className="mt-3 whitespace-pre-wrap break-words text-sm text-muted-foreground">
                         {plan.description}
@@ -115,6 +123,12 @@ export function PlanView({
                     </button>
                 )}
 
+                {locked ? (
+                    <p className="mt-5 rounded-xl bg-surface-2 p-4 text-sm text-muted-foreground">
+                        Content plan ini sudah disetujui client. Seluruh kontennya dilengkapi di menu{" "}
+                        <strong>Preview Content</strong>. Untuk menambah konten baru, buat content plan baru.
+                    </p>
+                ) : (
                 <form key={editing?.id ?? "new"} onSubmit={submit} className="mt-5 space-y-4 rounded-xl bg-surface-2 p-4">
                     <h3 className="text-sm font-semibold">{editing ? "Edit brief" : "Ajukan konten"}</h3>
                     <label className="block space-y-1.5">
@@ -209,6 +223,7 @@ export function PlanView({
                         </button>
                     </div>
                 </form>
+                )}
 
                 <h3 className="mt-5 text-sm font-semibold">
                     Brief di plan ini ({sorted.length + movedCount} dari target {plan.count})

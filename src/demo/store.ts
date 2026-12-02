@@ -9,7 +9,11 @@ import { CLIENT_ACCOUNT } from "@/demo/session";
 const KEY = "haltev-demo-data-v1";
 const CHANGE = "haltev-demo-data-change";
 
-export type DemoPlan = (typeof demoData.plans)[number] & { revisionNote?: string; description?: string };
+export type DemoPlan = (typeof demoData.plans)[number] & {
+    revisionNote?: string;
+    description?: string;
+    previewNote?: string;
+};
 // Alur konten: fase "brief" (diajukan, menunggu persetujuan client) lalu, setelah disetujui, fase "preview"
 // (admin melengkapi asset dan caption, lalu client menyetujui atau meminta revisi).
 export type ItemPhase = "brief" | "preview";
@@ -33,6 +37,22 @@ export type DemoItem = (typeof demoData.items)[number] & {
     linkUrl?: string;
 };
 export const isPreviewItem = (item: DemoItem) => item.phase === "preview";
+export const isItemComplete = (item: DemoItem) =>
+    !!item.caption?.trim() && ((item.assets?.length ?? 0) > 0 || !!item.linkUrl?.trim());
+export const EDITABLE_PREVIEW: string[] = [PREVIEW.todo, PREVIEW.revision];
+
+// Konten dikerjakan dan direview sebagai satu paket (satu content plan). Status paket dihitung dari kontennya.
+export const PACKAGE_RUNNING = "Berjalan";
+export function packageStatus(items: DemoItem[]): string {
+    if (items.length === 0) return "";
+    const has = (status: string) => items.some((item) => item.status === status);
+    if (has(PREVIEW.revision)) return PREVIEW.revision;
+    if (has(PREVIEW.todo)) return PREVIEW.todo;
+    if (has(PREVIEW.waiting)) return PREVIEW.waiting;
+    if (items.every((item) => item.status === PREVIEW.live)) return PREVIEW.live;
+    if (items.some((item) => item.status === PREVIEW.production || item.status === PREVIEW.live)) return PACKAGE_RUNNING;
+    return PREVIEW.approved;
+}
 
 // Data lama tanpa fase: "Brief disetujui" kini berarti "perlu dilengkapi" di Preview Content.
 function normalizeItem(item: DemoItem): DemoItem {

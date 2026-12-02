@@ -35,11 +35,12 @@ import { PlanView, type Submission } from "@/demo/plan-view";
 import { ADMIN_ACCOUNT, ADMIN_SESSION_KEY } from "@/demo/session";
 import { deleteAsset, type Asset } from "@/demo/assets";
 import { ConfirmDelete } from "@/demo/confirm-delete";
-import { PreviewAdmin, type PreviewPatch } from "@/demo/preview-admin";
+import { PreviewAdmin, type PreviewUpdate } from "@/demo/preview-admin";
 import {
     CLIENT_ROLES,
     PREVIEW,
     isPreviewItem,
+    packageStatus,
     useDemoStore,
     type ClientRole,
     type DemoAccount,
@@ -129,10 +130,20 @@ export function DemoDashboard() {
             (clientId === "all" || item.clientId === clientId) &&
             `${item.title} ${clientName(item.clientId)} ${item.pillar}`.toLowerCase().includes(query.toLowerCase()),
     );
-    const previewItems = items.filter(isPreviewItem);
-    const previewTodo = contentItems.filter(
-        (item) => isPreviewItem(item) && (item.status === PREVIEW.todo || item.status === PREVIEW.revision),
-    ).length;
+    const previewPackages = plans
+        .filter((plan) => clientId === "all" || plan.clientId === clientId)
+        .map((plan) => ({ plan, items: contentItems.filter((item) => item.planId === plan.id && isPreviewItem(item)) }))
+        .filter(
+            ({ plan, items: packageItems }) =>
+                packageItems.length > 0 &&
+                `${plan.title} ${clientName(plan.clientId)} ${packageItems.map((item) => item.title).join(" ")}`
+                    .toLowerCase()
+                    .includes(query.toLowerCase()),
+        );
+    const previewTodo = plans.filter((plan) => {
+        const status = packageStatus(contentItems.filter((item) => item.planId === plan.id && isPreviewItem(item)));
+        return status === PREVIEW.todo || status === PREVIEW.revision;
+    }).length;
     const filterFields = [
         { key: "status", label: "Status" },
         { key: "format", label: "Format" },
@@ -276,6 +287,9 @@ export function DemoDashboard() {
     ) => {
         const plan = plans.find((p) => p.id === id);
         if (!plan) return;
+        // Setelah paket masuk Preview Content, periode dan target tidak bisa diubah lagi.
+        if (contentItems.some((item) => item.planId === id && isPreviewItem(item)))
+            input = { ...input, periodStart: plan.periodStart, periodEnd: plan.periodEnd, count: plan.count };
         // Periode atau target berubah pada plan yang sudah dikirim: client perlu menyetujui ulang.
         const scopeChanged =
             plan.periodStart !== input.periodStart || plan.periodEnd !== input.periodEnd || plan.count !== input.count;
@@ -448,10 +462,13 @@ export function DemoDashboard() {
         if (visibleToClient(item))
             notifyClient(item.clientId, "Brief diperbarui", `${input.title} menunggu persetujuan kamu.`);
     };
-    // Preview Content: admin melengkapi goals, caption, link, dan asset, lalu mengirimnya ke client.
-    const savePreview = (itemId: string, patch: PreviewPatch, assets: Asset[]) =>
+    // Preview Content: admin melengkapi seluruh konten dalam satu paket, lalu mengirim paketnya ke client.
+    const savePreview = (updates: PreviewUpdate[]) =>
         setContentItems((current) =>
-            current.map((i) => (i.id === itemId ? { ...i, ...patch, assets: [...(i.assets ?? []), ...assets] } : i)),
+            current.map((i) => {
+                const update = updates.find((u) => u.id === i.id);
+                return update ? { ...i, ...update.patch, assets: [...(i.assets ?? []), ...update.assets] } : i;
+            }),
         );
     const setPreviewAssets = (itemId: string, assets: Asset[]) =>
         setContentItems((current) => current.map((i) => (i.id === itemId ? { ...i, assets } : i)));
@@ -466,13 +483,18 @@ export function DemoDashboard() {
             status === PREVIEW.live ? `${item.title} sudah tayang.` : `${item.title} mulai diproduksi.`,
         );
     };
-    const sendPreview = (itemId: string) => {
-        const item = contentItems.find((i) => i.id === itemId);
-        if (!item) return;
+    const sendPackage = (planId: string) => {
+        const plan = plans.find((p) => p.id === planId);
+        if (!plan) return;
         setContentItems((current) =>
-            current.map((i) => (i.id === itemId ? { ...i, status: PREVIEW.waiting, revisionNote: undefined } : i)),
+            current.map((i) =>
+                i.planId === planId && (i.status === PREVIEW.todo || i.status === PREVIEW.revision)
+                    ? { ...i, status: PREVIEW.waiting, revisionNote: undefined }
+                    : i,
+            ),
         );
-        notifyClient(item.clientId, "Preview konten siap direview", `${item.title} menunggu persetujuan kamu.`);
+        setPlans((current) => current.map((p) => (p.id === planId ? { ...p, previewNote: undefined } : p)));
+        notifyClient(plan.clientId, "Preview konten siap direview", `Paket ${plan.title} menunggu persetujuan kamu.`);
     };
     const logout = () => {
         localStorage.removeItem(ADMIN_SESSION_KEY);
@@ -757,6 +779,11 @@ export function DemoDashboard() {
                             accounts={accounts.filter((account) => account.email !== editing?.id || !editRecord)}
                             onCreateAccount={editRecord ? (input) => updateAccount(editing!.id, input) : addAccount}
                             onCreateClient={editRecord ? (input) => updateClient(editing!.id, input) : addClient}
+                            scopeLocked={
+                                !!editRecord &&
+                                editing?.mode === "plan" &&
+                                contentItems.some((item) => item.planId === editing.id && isPreviewItem(item))
+                            }
                             onCreatePlan={editRecord ? (input) => updatePlan(editing!.id, input) : addPlan}
                         />
                     ) : openPlan ? (
@@ -766,6 +793,7 @@ export function DemoDashboard() {
                             plan={openPlan}
                             clientName={clientName(openPlan.clientId)}
                             items={contentItems.filter((item) => item.planId === openPlan.id && !isPreviewItem(item))}
+                            locked={!["Draft", "Menunggu review", "Revisi diminta"].includes(openPlan.status)}
                             movedCount={contentItems.filter((item) => item.planId === openPlan.id && isPreviewItem(item)).length}
                             onSubmit={(input) => addContent(openPlan, input)}
                                 onUpdate={updateContent}
@@ -787,7 +815,7 @@ export function DemoDashboard() {
                                     {section === "Ringkasan"
                                         ? "Ini yang sedang terjadi di workspace kamu."
                                         : section === "Preview Content"
-                                          ? "Lengkapi asset dan caption konten yang sudah disetujui, lalu kirim ke client."
+                                          ? "Lengkapi konten tiap paket content plan yang sudah disetujui, lalu kirim seluruh paketnya ke client."
                                           : `Kelola ${section.toLowerCase()} di workspace Haltev Studio.`}
                                 </p>
                             </div>
@@ -1257,12 +1285,12 @@ export function DemoDashboard() {
                         )}
                         {section === "Preview Content" && (
                             <PreviewAdmin
-                                items={previewItems}
+                                packages={previewPackages}
                                 clientName={clientName}
                                 statusClass={(status) => statusTone[status] ?? "bg-surface-2"}
                                 onSave={savePreview}
                                 onAssets={setPreviewAssets}
-                                onSend={sendPreview}
+                                onSend={sendPackage}
                                 onStatus={advancePreview}
                                 onDelete={deleteItem}
                             />
@@ -1317,6 +1345,7 @@ export function DemoDashboard() {
 function CreateForm({
     mode,
     initial,
+    scopeLocked,
     accounts,
     onCreateAccount,
     clients,
@@ -1327,6 +1356,7 @@ function CreateForm({
 }: {
     mode: "client" | "plan" | "account";
     initial?: DemoClient | DemoPlan | DemoAccount;
+    scopeLocked?: boolean;
     accounts: DemoAccount[];
     onCreateAccount: (input: Required<DemoAccount>) => void;
     clients: typeof demoData.clients;
@@ -1476,6 +1506,7 @@ const isEdit = !!initial;
                                         name="periodStart"
                                         type="date"
                                         required
+                                        readOnly={scopeLocked}
                                         defaultValue={edited?.periodStart ?? "2026-12-01"}
                                         className="select"
                                     />
@@ -1485,6 +1516,7 @@ const isEdit = !!initial;
                                         name="periodEnd"
                                         type="date"
                                         required
+                                        readOnly={scopeLocked}
                                         defaultValue={edited?.periodEnd ?? "2026-12-31"}
                                         className="select"
                                     />
@@ -1499,10 +1531,17 @@ const isEdit = !!initial;
                                     className="select h-auto py-2"
                                 />
                             </FormField>
+                            {scopeLocked && (
+                                <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
+                                    Plan ini sudah disetujui dan masuk Preview Content, jadi periode dan target tidak
+                                    bisa diubah.
+                                </p>
+                            )}
                             <FormField label="Target jumlah konten">
                                 <input
                                     name="count"
                                     type="number"
+                                    readOnly={scopeLocked}
                                     min="1"
                                     max="100"
                                     required

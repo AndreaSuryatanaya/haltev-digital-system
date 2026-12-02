@@ -23,6 +23,7 @@ import { ADMIN_SESSION_KEY, CLIENT_EMAIL_KEY } from "@/demo/session";
 import {
     PREVIEW,
     isPreviewItem,
+    packageStatus,
     useDemoStore,
     type DemoAccount,
     type DemoItem as Item,
@@ -66,6 +67,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
     const { clients, plans, items, notifications, setPlans, setContentItems, setNotifications } = useDemoStore();
     const [section, setSection] = useState<Section>("Ringkasan");
     const [openPlanId, setOpenPlanId] = useState<string | null>(null);
+    const [openPackageId, setOpenPackageId] = useState<string | null>(null);
     const [detail, setDetail] = useState<DetailRecord | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -79,14 +81,21 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
             (!item.planId || myPlans.some((plan) => plan.id === item.planId)),
     );
     const pendingPlans = myPlans.filter((plan) => plan.status === "Menunggu review");
-    const pendingItems = myItems.filter((item) => !isPreviewItem(item) && item.status === "Menunggu review");
-    // Preview baru terlihat setelah Haltev melengkapi dan mengirimnya.
-    const myPreviews = myItems
-        .filter((item) => isPreviewItem(item) && item.status !== PREVIEW.todo)
-        .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
-    const pendingPreviews = myPreviews.filter((item) => item.status === PREVIEW.waiting);
-    const preparing = myItems.filter((item) => item.status === PREVIEW.todo).length;
-    const pendingCount = pendingPlans.length + pendingItems.length + pendingPreviews.length;
+    // Konten dikerjakan dan direview sebagai satu paket (satu content plan).
+    const myPackages = myPlans
+        .map((plan) => ({
+            plan,
+            items: myItems
+                .filter((item) => item.planId === plan.id && isPreviewItem(item))
+                .sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`)),
+        }))
+        .filter((pkg) => pkg.items.length > 0);
+    // Paket baru terlihat setelah Haltev melengkapi dan mengirimnya.
+    const visiblePackages = myPackages.filter((pkg) => packageStatus(pkg.items) !== PREVIEW.todo);
+    const pendingPackages = visiblePackages.filter((pkg) => packageStatus(pkg.items) === PREVIEW.waiting);
+    const preparing = myPackages.length - visiblePackages.length;
+    const pendingCount = pendingPlans.length + pendingPackages.length;
+    const openPackage = visiblePackages.find((pkg) => pkg.plan.id === openPackageId);
     const openPlan = myPlans.find((plan) => plan.id === openPlanId);
     const openPlanItems = myItems.filter((item) => item.planId === openPlanId);
     const planTitle = (id: string) => plans.find((plan) => plan.id === id)?.title ?? "—";
@@ -106,6 +115,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
     const go = (name: Section) => {
         setSection(name);
         setOpenPlanId(null);
+        setOpenPackageId(null);
     };
     const notify = (title: string, description: string) =>
         setNotifications((current) => [
@@ -115,30 +125,15 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
     const approvePlan = (plan: Plan) => {
         if (!canApprove) return;
         setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, status: "Disetujui", revisionNote: undefined } : p)));
-        notify("Content plan disetujui", `${account.name} menyetujui ${plan.title}.`);
-    };
-    const approveItem = (item: Item) => {
-        if (!canApprove) return;
-        // Brief yang disetujui pindah ke Preview Content untuk dilengkapi Haltev.
+        // Seluruh paket kembali ke Haltev di Preview Content untuk dilengkapi (asset, caption, goals, dan lainnya).
         setContentItems((current) =>
             current.map((i) =>
-                i.id === item.id ? { ...i, phase: "preview" as const, status: PREVIEW.todo, revisionNote: undefined } : i,
+                i.planId === plan.id && !isPreviewItem(i) && i.status !== "Draft"
+                    ? { ...i, phase: "preview" as const, status: PREVIEW.todo, revisionNote: undefined }
+                    : i,
             ),
         );
-        notify("Brief disetujui", `${account.name} menyetujui ${item.title}. Lengkapi asset dan caption di Preview Content.`);
-    };
-    const approvePreview = (item: Item) => {
-        if (!canApprove) return;
-        setContentItems((current) =>
-            current.map((i) => (i.id === item.id ? { ...i, status: PREVIEW.approved, revisionNote: undefined } : i)),
-        );
-        notify("Preview konten disetujui", `${account.name} menyetujui preview ${item.title}.`);
-    };
-    const revisePreview = (item: Item, note: string) => {
-        setContentItems((current) =>
-            current.map((i) => (i.id === item.id ? { ...i, status: PREVIEW.revision, revisionNote: note } : i)),
-        );
-        notify("Revisi preview konten diminta", `${item.title}: ${note}`);
+        notify("Content plan disetujui", `${account.name} menyetujui ${plan.title}. Seluruh konten pindah ke Preview Content untuk dilengkapi.`);
     };
     const revisePlan = (plan: Plan, note: string) => {
         setPlans((current) =>
@@ -146,11 +141,19 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
         );
         notify("Revisi content plan diminta", `${plan.title}: ${note}`);
     };
-    const reviseItem = (item: Item, note: string) => {
+    const approvePackage = (plan: Plan) => {
+        if (!canApprove) return;
         setContentItems((current) =>
-            current.map((i) => (i.id === item.id ? { ...i, status: "Revisi diminta", revisionNote: note } : i)),
+            current.map((i) => (i.planId === plan.id && i.status === PREVIEW.waiting ? { ...i, status: PREVIEW.approved } : i)),
         );
-        notify("Revisi brief diminta", `${item.title}: ${note}`);
+        notify("Preview konten disetujui", `${account.name} menyetujui paket ${plan.title}.`);
+    };
+    const revisePackage = (plan: Plan, note: string) => {
+        setContentItems((current) =>
+            current.map((i) => (i.planId === plan.id && i.status === PREVIEW.waiting ? { ...i, status: PREVIEW.revision } : i)),
+        );
+        setPlans((current) => current.map((p) => (p.id === plan.id ? { ...p, previewNote: note } : p)));
+        notify("Revisi preview konten diminta", `${plan.title}: ${note}`);
     };
     const logout = () => {
         localStorage.removeItem(ADMIN_SESSION_KEY);
@@ -175,7 +178,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                 {canApprove && plan.status === "Menunggu review" && (
                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(plan)} />
                 )}
-                {canRevise(plan.status, "Disetujui") && (
+                {plan.status === "Menunggu review" && (
                     <RevisionForm onSubmit={(note) => revisePlan(plan, note)} />
                 )}
             </div>
@@ -218,15 +221,37 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                 </p>
             )}
             <AssetGallery assets={item.assets} />
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-                {canApprove && item.status === PREVIEW.waiting && (
-                    <ApproveButton label="Setujui preview" onClick={() => approvePreview(item)} />
-                )}
-                {item.status === PREVIEW.waiting && (
-                    <RevisionForm label="Ajukan revisi preview" onSubmit={(note) => revisePreview(item, note)} />
-                )}
-            </div>
             <RevisionNote note={item.revisionNote} />
+        </article>
+    );
+
+    const packageActions = (pkg: { plan: Plan; items: Item[] }) =>
+        packageStatus(pkg.items) === PREVIEW.waiting && (
+            <>
+                {canApprove && <ApproveButton label="Setujui preview paket" onClick={() => approvePackage(pkg.plan)} />}
+                <RevisionForm
+                    key={pkg.plan.id}
+                    label="Ajukan revisi paket"
+                    onSubmit={(note) => revisePackage(pkg.plan, note)}
+                />
+            </>
+        );
+    const packageCard = (pkg: { plan: Plan; items: Item[] }) => (
+        <article key={pkg.plan.id} className="rounded-2xl border bg-card p-5 shadow-card">
+            <h3 className="font-semibold">{pkg.plan.title}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+                {pkg.plan.period} · {pkg.items.length} konten · {packageStatus(pkg.items)}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <button
+                    onClick={() => setOpenPackageId(pkg.plan.id)}
+                    className="text-xs font-medium text-primary hover:underline"
+                >
+                    Lihat detail <ArrowRight size={13} className="ml-1 inline" />
+                </button>
+                {packageActions(pkg)}
+            </div>
+            {packageStatus(pkg.items) === PREVIEW.revision && <RevisionNote note={pkg.plan.previewNote} />}
         </article>
     );
 
@@ -250,16 +275,9 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             </p>
                         )}
                     </div>
-                    {canApprove && !isPreviewItem(item) && item.status === "Menunggu review" ? (
-                        <ApproveButton label="Setujui brief" onClick={() => approveItem(item)} />
-                    ) : (
-                        <span className="text-xs text-muted-foreground">
-                            {item.status === PREVIEW.todo ? "Brief disetujui · preview sedang disiapkan" : item.status}
-                        </span>
-                    )}
-                    {!isPreviewItem(item) && item.status === "Menunggu review" && (
-                        <RevisionForm onSubmit={(note) => reviseItem(item, note)} />
-                    )}
+                    <span className="text-xs text-muted-foreground">
+                        {item.status === PREVIEW.todo ? "Disetujui · konten sedang disiapkan" : item.status}
+                    </span>
                     <RevisionNote note={item.revisionNote} />
                     {item.assetsNeeded && (
                         <p className="w-full text-xs text-muted-foreground">Aset yang dibutuhkan: {item.assetsNeeded}</p>
@@ -402,7 +420,30 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                 <main
                     className={`mx-auto space-y-6 p-4 pb-24 md:p-8 ${section === "Meta Ads" ? "max-w-[1440px]" : "max-w-4xl"}`}
                 >
-                    {openPlan ? (
+                    {openPackage ? (
+                        <>
+                            <button
+                                onClick={() => setOpenPackageId(null)}
+                                className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                            >
+                                <ArrowLeft size={15} /> Kembali
+                            </button>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h1 className="text-2xl font-semibold tracking-tight">{openPackage.plan.title}</h1>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        {openPackage.plan.period} · {openPackage.items.length} konten ·{" "}
+                                        {packageStatus(openPackage.items)}
+                                    </p>
+                                </div>
+                                {packageActions(openPackage)}
+                            </div>
+                            {packageStatus(openPackage.items) === PREVIEW.revision && (
+                                <RevisionNote note={openPackage.plan.previewNote} />
+                            )}
+                            <div className="grid gap-4">{openPackage.items.map(previewCard)}</div>
+                        </>
+                    ) : openPlan ? (
                         <>
                             <button
                                 onClick={() => setOpenPlanId(null)}
@@ -420,7 +461,7 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                 {canApprove && openPlan.status === "Menunggu review" && (
                                     <ApproveButton label="Setujui content plan" onClick={() => approvePlan(openPlan)} />
                                 )}
-                                {canRevise(openPlan.status, "Disetujui") && (
+                                {openPlan.status === "Menunggu review" && (
                                     <RevisionForm
                                         key={openPlan.id}
                                         label="Ajukan revisi content plan"
@@ -506,15 +547,15 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                             {section === "Preview Content" && (
                                 <>
                                     <p className="text-sm text-muted-foreground">
-                                        Preview konten dari Haltev berdasarkan brief yang sudah kamu setujui.
-                                        {preparing > 0 && ` ${preparing} konten sedang disiapkan.`}
+                                        Paket konten dari Haltev berdasarkan content plan yang sudah kamu setujui.
+                                        {preparing > 0 && ` ${preparing} paket sedang disiapkan.`}
                                     </p>
-                                    {myPreviews.length ? (
-                                        <div className="grid gap-4">{myPreviews.map(previewCard)}</div>
+                                    {visiblePackages.length ? (
+                                        <div className="grid gap-3 lg:grid-cols-2">{visiblePackages.map(packageCard)}</div>
                                     ) : (
                                         <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground shadow-card">
-                                            Belum ada preview yang dikirim. Preview muncul setelah Haltev melengkapi
-                                            konten yang sudah kamu setujui.
+                                            Belum ada paket yang dikirim. Paket muncul setelah Haltev melengkapi konten
+                                            dari content plan yang sudah kamu setujui.
                                         </p>
                                     )}
                                 </>
@@ -529,11 +570,9 @@ function ClientWorkspace({ account }: { account: DemoAccount }) {
                                             Tidak ada content plan yang menunggu.
                                         </p>
                                     )}
-                                    <h2 className="font-semibold">Brief</h2>
-                                    {itemList(pendingItems, "Tidak ada brief yang menunggu.")}
                                     <h2 className="font-semibold">Preview konten</h2>
-                                    {pendingPreviews.length ? (
-                                        <div className="grid gap-4">{pendingPreviews.map(previewCard)}</div>
+                                    {pendingPackages.length ? (
+                                        <div className="grid gap-3 lg:grid-cols-2">{pendingPackages.map(packageCard)}</div>
                                     ) : (
                                         <p className="text-sm text-muted-foreground">
                                             Tidak ada preview yang menunggu.
@@ -575,8 +614,6 @@ function DataGrid({ rows }: { rows: [string, string][] }) {
     );
 }
 
-// Revisi bisa diminta selama belum masuk produksi.
-const canRevise = (status: string, approved: string) => status === "Menunggu review" || status === approved;
 
 function RevisionForm({ label = "Ajukan revisi", onSubmit }: { label?: string; onSubmit: (note: string) => void }) {
     const [open, setOpen] = useState(false);
